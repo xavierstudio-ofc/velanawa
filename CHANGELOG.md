@@ -1,0 +1,67 @@
+<!-- © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md -->
+
+# Changelog — Velanawa
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/); versi mengikuti
+Semantic Versioning.
+
+## [1.1.0] — 2026-12-18
+
+Menghubungkan endpoint bisa dilakukan dari dalam sesi dengan `/connect`.
+
+### Ditambahkan
+
+- **`/connect`**: `/connect` menampilkan daftar endpoint siap pakai,
+  `/connect <nama>` mendaftarkannya, dan
+  `/connect custom <id> <protokol> <base-url> [NAMA_VARIABEL]` menerima endpoint
+  lain yang mengikuti protokol yang didukung.
+- Preset bawaan: `deepseek`, `claude`, `openai`, `9router`, `openrouter`, `groq`,
+  `mistral`, `xai`, `gemini`, `ollama`, dan `lmstudio`.
+- Setelah `/connect`, daftar model diambil dari endpoint. Model pertama dipilih
+  sebagai default hanya bila belum ada default sebelumnya.
+- Bila variabel API key belum diset, key boleh ditempel sekali saat `/connect`;
+  nilainya hanya ada di memory sesi dan tidak pernah ditulis ke disk.
+
+## [1.0.0] — 2026-12-18
+
+Rilis publik pertama. Dapat dipasang dengan `npm install -g velanawa`.
+
+### Ditambahkan
+
+- CLI `velanawa` dengan `about`, `config`, `doctor`, `provider`, `model`,
+  `session`, `skill`, `mcp`, dan sesi interaktif.
+- Provider `openai-chat` dan `anthropic-messages` dengan streaming, tool call,
+  usage, discovery model, serta penanganan error terklasifikasi.
+- **Endpoint tanpa API key**: `provider add … --no-auth` untuk server model
+  lokal atau gateway internal; header auth tidak dikirim sama sekali.
+- Agent runtime: loop model↔tool, policy engine (allow/ask/deny), approval
+  interaktif yang fail closed tanpa TTY, budget iterasi/tool/waktu/output.
+- Tool filesystem (list/read/search/create/edit/patch/delete) dengan batas
+  workspace, penolakan traversal/symlink escape, backup, dan diff.
+- Tool shell dengan approval, allowlist environment, timeout, dan kill process
+  tree; tool git read-only; planner dan verifikasi.
+- Session JSONL append-only, resume, redaksi secret, compaction.
+- Skills (instruksi berlabel) dan MCP client stdio.
+- Fallback provider yang aman, subagent dengan allowlist keras, compaction
+  aktif, dan tampilan usage jujur.
+- Packaging: `npm pack`, checksum SHA-256, cek lisensi dependency runtime,
+  secret scan, dan instalasi bersih + smoke artefak.
+
+### Keamanan
+
+- Tidak ada telemetry tersembunyi.
+- Secret disimpan sebagai referensi `env:NAMA`; nilai secret tidak pernah
+  ditulis ke konfigurasi, session, atau log.
+- Semua eksekusi tool melewati policy engine; tanpa approval, aksi `ask`
+  ditolak.
+
+### Diketahui belum ada
+
+- Tool write git (stage/commit/branch/push).
+- Extension API/plugin arbitrary.
+- Routing model per jenis task dan anggaran biaya lintas run.
+- Installer native (MSI/pkg/deb) dan auto-update.
+
+---
+
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md</sup></sub>

@@ -1,0 +1,1 @@
+Halo dari fixture dengan nama file aneh: spasi, em dash, dan Unicode.

@@ -1,0 +1,146 @@
+<!-- © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md -->
+
+# Packaging dan rilis Velanawa
+
+Dokumen ini merinci cara membuat artifact, memasang, dan menghapus Velanawa.
+
+## Platform yang diuji
+
+| Platform                   | Status                                                 |
+| -------------------------- | ------------------------------------------------------ |
+| Windows x64 (Node 26.13.1) | diuji: pack, checksum, instalasi bersih, smoke artefak |
+| Linux x64 / macOS arm64    | **belum diuji** — jangan diklaim didukung              |
+
+Artifact adalah **paket npm** (`velanawa-1.1.0.tgz`) berisi JavaScript hasil
+build (`dist/`), `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, dan `CHANGELOG.md`.
+Tidak ada binary native, sehingga pengguna memerlukan Node.js ≥ 22.
+
+## Membuat artifact
+
+```bash
+npm ci
+npm run release
+```
+
+`npm run release` menjalankan berurutan dan berhenti pada kegagalan pertama:
+
+1. build bersih (`npm run build`);
+2. `npm pack` ke `artifacts/`;
+3. verifikasi isi paket: `package.json`, `LICENSE.md`,
+   `THIRD_PARTY_NOTICES.md`, `dist/cli/main.js` wajib ada; `.env`, `*.pem`,
+   `*.key`, `*.p12`, `*.pfx`, dan `node_modules/` wajib tidak ada;
+4. checksum SHA-256 → `artifacts/SHA256SUMS.txt`;
+5. cek lisensi dependency runtime (`commander`, `zod`, transitif) terhadap
+   allowlist (MIT/ISC/Apache-2.0/BSD/0BSD/Unlicense/CC0/BlueOak);
+6. secret scan pola `sk-…`, `ghp_…`, `AKIA…`, private key;
+7. instalasi bersih dari tarball ke direktori sementara, lalu smoke:
+   `--version` (notice kepemilikan), `about` (status + lisensi), `--help`
+   (perintah inti).
+
+Output akhir:
+
+```text
+RELEASE OK: velanawa-1.1.0.tgz · sha256 <64 hex>
+```
+
+## Menerbitkan ke npm
+
+```bash
+npm login          # akun pemilik paket "velanawa"
+npm publish        # dari root repo setelah build bersih
+```
+
+`package.json` dikonfigurasi agar yang terkirim hanya `dist`, `LICENSE.md`,
+`THIRD_PARTY_NOTICES.md`, dan `CHANGELOG.md`. Jangan menambahkan folder
+pengembangan ke `files`.
+
+Setelah publikasi, pengguna memasang dengan:
+
+```bash
+npm install -g velanawa
+```
+
+## Verifikasi checksum
+
+PowerShell:
+
+```powershell
+Get-FileHash .\artifacts\velanawa-1.1.0.tgz -Algorithm SHA256
+```
+
+POSIX:
+
+```bash
+sha256sum -c artifacts/SHA256SUMS.txt
+```
+
+## Instalasi
+
+Dari tarball (offline, tanpa registry):
+
+```bash
+npm install -g ./artifacts/velanawa-1.1.0.tgz
+velanawa --version
+```
+
+Tanpa instalasi global:
+
+```bash
+npm install ./artifacts/velanawa-1.1.0.tgz
+npx velanawa --version
+```
+
+Dari source:
+
+```bash
+npm ci
+npm run build
+node dist/cli/main.js --version
+```
+
+## Uninstall
+
+```bash
+npm uninstall -g velanawa
+```
+
+Data pengguna **tidak** dihapus otomatis. Lokasi default:
+
+| OS      | Lokasi                                                                                          |
+| ------- | ----------------------------------------------------------------------------------------------- |
+| Windows | `%APPDATA%\Velanawa`, `%LOCALAPPDATA%\Velanawa`                                                 |
+| macOS   | `~/Library/Application Support/Velanawa`, `~/Library/Caches/Velanawa`                           |
+| Linux   | `~/.config/velanawa`, `~/.local/share/velanawa`, `~/.cache/velanawa`, `~/.local/state/velanawa` |
+
+Lokasi nyata selalu bisa dilihat dengan `velanawa config`. Override
+`VELANAWA_CONFIG_DIR`/`VELANAWA_DATA_DIR`/`VELANAWA_CACHE_DIR`/`VELANAWA_LOG_DIR`
+memindahkan data.
+
+Data yang tersimpan: `config.json` (tanpa secret), `mcp.json`, `sessions/*.jsonl`,
+dan log. API key disimpan sebagai referensi `env:NAMA` — nilai secret tetap di
+environment Anda, bukan di folder ini.
+
+## Known issues rilis 1.1.0
+
+- Hanya Windows x64 yang diuji untuk packaging; Linux/macOS belum diverifikasi.
+- Belum ada installer native (MSI/PKG/DEB) atau auto-update.
+- Tool git tulis (stage/commit/push) belum ada.
+- Verifikasi prompt approval di TTY sungguhan masih perlu dilakukan pemilik.
+- `npm run release` menulis `artifacts/`; folder itu tidak masuk sumber.
+
+## Checklist rilis
+
+- [x] versi dan changelog benar (`1.1.0`, `CHANGELOG.md`);
+- [x] build bersih berhasil;
+- [x] unit/integration test lulus;
+- [x] artifact smoke test lulus (instalasi bersih);
+- [x] secret scan lulus;
+- [x] dependency licenses diperiksa;
+- [x] notices disertakan (`LICENSE.md`, `THIRD_PARTY_NOTICES.md`);
+- [x] docs instalasi diperbarui (dokumen ini);
+- [x] known issues dicatat;
+- [x] checksum diterbitkan (`artifacts/SHA256SUMS.txt`).
+
+---
+
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214</sup></sub>

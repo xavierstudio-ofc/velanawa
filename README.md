@@ -1,0 +1,329 @@
+<!-- © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md -->
+```text
+██╗   ██╗███████╗██╗      █████╗ ███╗   ██╗ █████╗ ██╗    ██╗ █████╗ 
+██║   ██║██╔════╝██║     ██╔══██╗████╗  ██║██╔══██╗██║    ██║██╔══██╗
+██║   ██║█████╗  ██║     ███████║██╔██╗ ██║███████║██║ █╗ ██║███████║
+╚██╗ ██╔╝██╔══╝  ██║     ██╔══██║██║╚██╗██║██╔══██║██║███╗██║██╔══██║
+ ╚████╔╝ ███████╗███████╗██║  ██║██║ ╚████║██║  ██║╚███╔███╔╝██║  ██║
+  ╚═══╝  ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══╝╚══╝ ╚═╝  ╚═╝
+```
+
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214</sup></sub>
+
+<h1 align="center">Velanawa</h1>
+
+<p align="center"><b>AI coding agent untuk terminal.</b><br/>
+Membaca workspace Anda, menulis kode, menjalankan test, dan meninjau diff —<br/>
+selalu dengan persetujuan Anda di setiap langkah berisiko.</p>
+
+<p align="center">
+  <a href="#instalasi">Instalasi</a> ·
+  <a href="#mulai-dalam-5-menit">Quick start</a> ·
+  <a href="#perintah">Perintah</a> ·
+  <a href="#keamanan">Keamanan</a> ·
+  <a href="#konfigurasi">Konfigurasi</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
+
+---
+
+## Kenapa Velanawa
+
+| | |
+|---|---|
+| **Local-first** | Tidak ada server, akun, atau telemetry. Kunci API tetap di environment Anda. |
+| **Semua endpoint** | Protokol OpenAI-compatible dan Anthropic-compatible, termasuk endpoint tanpa API key. |
+| **Aman secara desain** | Workspace boundary, approval untuk aksi berisiko, policy engine yang tidak bisa dilangkahi model. |
+| **Transparan** | Setiap perubahan file menghasilkan diff. Setiap perintah shell meminta izin. |
+| **Tidak mengarang** | Error dilaporkan apa adanya; angka usage hanya ditampilkan bila provider mengirimnya. |
+
+## Instalasi
+
+```bash
+npm install -g velanawa
+```
+
+Selesai. Butuh **Node.js ≥ 22**, tanpa langkah tambahan.
+
+Pastikan berhasil:
+
+```bash
+velanawa --version
+```
+
+## Mulai dalam 5 menit
+
+Cara tercepat: buka `velanawa`, lalu ketik `/connect`.
+
+```text
+>>> /connect
+Endpoint tersedia
+  deepseek    DeepSeek                     openai-chat · DEEPSEEK_API_KEY (belum diset)
+  claude      Claude (Anthropic)           anthropic-messages · ANTHROPIC_API_KEY (belum diset)
+  ...
+```
+
+```text
+>>> /connect deepseek
+```
+
+Velanawa mendaftarkan endpoint, mengambil daftar model dari endpoint itu,
+memilih model default, dan meminta API key sekali bila variabel environment-nya
+belum diset. Key yang ditempel hanya hidup di memory sesi; yang tersimpan di
+konfigurasi hanyalah nama variabelnya.
+
+Endpoint apa pun yang tidak ada di daftar tetap bisa dipakai:
+
+```text
+>>> /connect custom utama openai-chat https://api.contoh.com/v1 MY_API_KEY
+```
+
+**Lewat CLI (setara, untuk otomasi).** Siapkan API key sebagai variabel
+environment:
+
+```bash
+export MY_API_KEY=...        # PowerShell: $env:MY_API_KEY="..."
+```
+
+Endpoint yang tidak memerlukan API key (server model lokal, gateway internal)
+boleh dilewati; tambahkan `--no-auth`.
+
+**2. Daftarkan endpoint.**
+
+```bash
+velanawa provider add utama \
+  --protocol openai-chat \
+  --base-url https://api.contoh.com/v1 \
+  --api-key-env MY_API_KEY \
+  --model <model-id>
+```
+
+Untuk endpoint tanpa API key:
+
+```bash
+velanawa provider add lokal \
+  --protocol openai-chat \
+  --base-url http://127.0.0.1:11434/v1 \
+  --no-auth \
+  --model <model-id> \
+  --allow-insecure-http
+```
+
+Protokol yang didukung:
+
+| Protokol | Untuk |
+|---|---|
+| `openai-chat` | endpoint bergaya OpenAI Chat Completions (`/chat/completions`, `/models`) |
+| `anthropic-messages` | endpoint bergaya Anthropic Messages (`/messages`) |
+
+Selama endpoint mengikuti salah satu protokol itu, ia bisa dipakai — termasuk
+layanan kompatibel, gateway perusahaan, proxy, atau server model lokal.
+
+**3. Buktikan koneksinya.**
+
+```bash
+velanawa provider test utama
+```
+
+**4. Pilih model default.**
+
+```bash
+velanawa model use utama/<model-id>
+```
+
+Nama model tidak ditebak oleh Velanawa. Lihat yang benar-benar ditawarkan
+endpoint Anda:
+
+```bash
+velanawa provider models utama
+velanawa model list utama
+```
+
+**5. Masuk ke workspace.**
+
+```bash
+cd ~/projects/aplikasi-saya
+velanawa
+```
+
+**6. Minta sesuatu.**
+
+```text
+>>> jelaskan struktur project ini dan sebutkan file yang benar-benar kamu baca
+```
+
+Velanawa membaca file yang relevan, menampilkan progres, dan meminta izin
+sebelum menulis file atau menjalankan perintah. `Ctrl+C` membatalkan run tanpa
+merusak file.
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `velanawa [workspace]` | buka sesi interaktif di workspace |
+| `velanawa --resume <id>` | lanjutkan session yang tersimpan |
+| `velanawa --skill <nama>` | muat skill untuk sesi ini (boleh diulang) |
+| `velanawa about` | identitas, versi, lisensi, lokasi data |
+| `velanawa config` | lokasi direktori konfigurasi/data/cache/log |
+| `velanawa doctor` | periksa lingkungan dan direktori lokal |
+| `velanawa provider add\|list\|inspect\|test\|models\|remove` | kelola endpoint |
+| `velanawa model use\|list` | pilih model default, lihat daftar model |
+| `velanawa model fallback add\|remove\|list\|clear` | model cadangan saat provider gagal sementara |
+| `velanawa session list\|show\|delete\|clear` | kelola session tersimpan |
+| `velanawa skill list\|show` | instruksi tambahan berlabel |
+| `velanawa mcp add\|list\|inspect\|test\|enable\|disable\|remove` | server MCP stdio |
+
+Semua perintah menerima `--json` untuk otomasi.
+
+### Di dalam sesi interaktif
+
+```text
+/help     bantuan              /model    model aktif + daftar fallback
+/connect  hubungkan endpoint   /skill    daftar, pilih, atau tampilkan skill
+/about    identitas & lisensi  /mcp      status server MCP
+/config   lokasi data          /clear    bersihkan layar
+/doctor   periksa lingkungan   /version  versi & notice kepemilikan
+/exit     keluar
+```
+
+Endpoint bawaan `/connect`: `deepseek`, `claude`, `openai`, `9router`,
+`openrouter`, `groq`, `mistral`, `xai`, `gemini`, `ollama`, `lmstudio`.
+`/connect custom <id> <protokol> <base-url> [NAMA_VARIABEL]` menerima endpoint
+lain, dan `/connect` tanpa argumen menampilkan daftar beserta status API key-nya.
+
+## Contoh nyata
+
+**Refactor lintas file, dibuktikan dengan test.**
+
+```text
+>>> ganti semua pemanggilan add() yang sudah deprecated menjadi sum(),
+    lalu jalankan test yang relevan dan tunjukkan hasilnya
+```
+
+**Perbaiki bug yang hanya muncul di CI.**
+
+```text
+>>> baca log kegagalan di output-test.txt, temukan penyebabnya,
+    perbaiki, dan verifikasi dengan perintah yang sama
+```
+
+**Tinjau pekerjaan sebelum commit.**
+
+```text
+>>> tinjau semua perubahan yang belum di-commit dan sebutkan risiko nyata
+```
+
+## Model cadangan (fallback)
+
+```bash
+velanawa model fallback add utama/<model-id> --priority 1
+velanawa model fallback add cadangan/<model-id> --priority 2
+velanawa model fallback list
+```
+
+Fallback hanya aktif untuk gangguan sementara: jaringan, timeout, 429, 5xx,
+stream terputus, atau respons rusak. Error autentikasi dan permintaan tidak
+valid **tidak** dialihkan — penyebabnya harus terlihat. Output yang sudah
+dikirim tidak pernah diulang di provider lain.
+
+## Keamanan
+
+- **Batas workspace.** Path absolut, `../`, symlink, dan junction yang keluar
+  dari workspace ditolak.
+- **Persetujuan.** `delete`, `shell`, `network`, dan `git-write` meminta izin
+  eksplisit. Tanpa terminal interaktif, permintaan izin otomatis ditolak.
+- **Secret.** `.env`, private key, dan file credential tidak bisa dibaca,
+  dicari, atau ditulis. Nilai secret di output diredaksi menjadi `[REDACTED]`.
+- **Data tidak tepercaya.** Isi file, output perintah, hasil skill, dan tool MCP
+  diperlakukan sebagai data, bukan instruksi.
+- **Tanpa telemetry.** Tidak ada koneksi keluar selain ke endpoint provider yang
+  Anda daftarkan.
+
+## Konfigurasi
+
+`velanawa config` menampilkan lokasi persisnya. Struktur utama `config.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "defaultModel": { "providerId": "utama", "modelId": "<model-id>" },
+  "providers": [],
+  "routing": {
+    "fallback": [{ "providerId": "cadangan", "modelId": "<model-id>", "priority": 1 }],
+    "rateLimitCooldownMs": 30000
+  }
+}
+```
+
+`apiKeyRef: ""` berarti endpoint tanpa autentikasi. File lama tanpa `routing`
+tetap terbaca. Skema yang lebih baru ditolak dengan jelas, bukan dihapus
+diam-diam.
+
+Override direktori (harus path absolut): `VELANAWA_CONFIG_DIR`,
+`VELANAWA_DATA_DIR`, `VELANAWA_CACHE_DIR`, `VELANAWA_LOG_DIR`.
+
+## Data pengguna
+
+| Lokasi | Isi |
+|---|---|
+| `config/` | `config.json` (tanpa secret), `mcp.json`, skill milik Anda |
+| `data/` | `sessions/*.jsonl` |
+| `cache/`, `log/` | cache dan log lokal |
+
+Uninstall:
+
+```bash
+npm uninstall -g velanawa
+```
+
+Data pengguna tidak dihapus otomatis; hapus folder di atas secara manual bila
+diinginkan.
+
+## Skill dan MCP
+
+**Skill** adalah instruksi tambahan berlabel; tidak ada script yang dijalankan
+otomatis.
+
+```text
+.velanawa/skills/<nama>/SKILL.md     # project, tidak tepercaya
+<configDir>/skills/<nama>/SKILL.md   # milik Anda, tepercaya
+```
+
+**MCP** menghubungkan tool dari server eksternal lewat stdio. Server baru selalu
+nonaktif sampai Anda mengaktifkannya, dan setiap panggilan tool MCP tetap butuh
+persetujuan.
+
+```bash
+velanawa mcp add demo --command node --arg ./server.mjs --permission ask
+velanawa mcp enable demo
+velanawa mcp test demo
+```
+
+## Troubleshooting
+
+| Gejala | Penyebab dan solusi |
+|---|---|
+| `velanawa: command not found` | PATH npm global belum aktif. Buka terminal baru; cek dengan `npm prefix -g`. |
+| `config.json tidak valid` | Perbaiki JSON-nya atau hapus file tersebut (provider perlu didaftarkan ulang). Backup otomatis dibuat saat migrasi. |
+| `401`/`403` | Nama variabel environment salah atau nilainya kosong. Cek dengan `velanawa provider inspect <id>`. |
+| `HTTP tidak diizinkan` | Endpoint `http://` hanya untuk loopback dan perlu `--allow-insecure-http`. |
+| `model tidak dikenal` | Model harus terdaftar di provider. Jalankan `velanawa provider models <id> --save` atau `velanawa model use <id>/<model>`. |
+| Perintah shell selalu ditolak | Sesi berjalan tanpa TTY, sehingga approval fail closed. Jalankan `velanawa` di terminal sungguhan. |
+| Ingin mulai bersih | Hapus folder `data/` (session hilang) atau `config/` (provider hilang). |
+
+## Status
+
+- Diuji pada **Windows x64** dengan Node 26. Linux dan macOS belum diverifikasi
+  untuk packaging.
+- Tool git masih **read-only** (status/diff/log/show).
+- Belum ada installer native, auto-update, atau telemetry.
+
+## Lisensi
+
+Velanawa dan identitasnya dimiliki oleh **Xavier**. Seluruh hak dilindungi;
+lihat `LICENSE.md`. Notice kepemilikan tidak boleh dihapus atau diubah.
+Lisensi dependency pihak ketiga tercatat di `THIRD_PARTY_NOTICES.md`.
+
+---
+
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md</sup></sub>

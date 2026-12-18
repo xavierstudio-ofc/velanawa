@@ -1,0 +1,10 @@
+# Dokumen dan berkas konfigurasi — tidak diformat ulang otomatis.
+/*.md
+package-lock.json
+
+# Hasil build dan artefak
+dist/
+coverage/
+artifacts/
+node_modules/
+*.tsbuildinfo

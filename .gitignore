@@ -1,0 +1,18 @@
+# Dependency dan artefak build
+node_modules/
+dist/
+coverage/
+artifacts/
+*.tsbuildinfo
+
+# Secret lokal — tidak boleh masuk source control
+.env
+.env.*
+!.env.example
+
+# Berkas OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
