@@ -50,7 +50,8 @@ npm login          # akun pemilik paket "velanawa"
 npm publish        # dari root repo setelah build bersih
 ```
 
-`package.json` dikonfigurasi agar yang terkirim hanya `dist`, `LICENSE.md`,
+`package.json` dikonfigurasi agar yang terkirim hanya `dist`, `LICENSE`,
+`LICENSE.md`,
 `THIRD_PARTY_NOTICES.md`, dan `CHANGELOG.md`. Jangan menambahkan folder
 pengembangan ke `files`.
 
