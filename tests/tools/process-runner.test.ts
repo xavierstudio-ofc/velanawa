@@ -67,4 +67,39 @@ describe('runProcess', () => {
     expect(result.stdout).toContain('selesai');
     expect(result.durationMs).toBeLessThan(2_500);
   });
+
+  it('mengalirkan potongan output ke onStream sambil tetap menyimpan hasil', async () => {
+    const chunks: { stream: string; text: string }[] = [];
+    const result = await runProcess({
+      executable: process.execPath,
+      args: ['-e', "process.stdout.write('a'); setTimeout(() => process.stderr.write('b'), 20);"],
+      cwd: process.cwd(),
+      env: baseEnv(),
+      timeoutMs: 3_000,
+      maxOutputBytes: 16 * 1024,
+      signal: SIGNAL,
+      onStream: (chunk) => chunks.push({ stream: chunk.stream, text: chunk.text }),
+    });
+
+    expect(result.stdout).toBe('a');
+    expect(result.stderr).toBe('b');
+    expect(chunks.map((chunk) => chunk.text).join('')).toBe('ab');
+    expect(chunks.map((chunk) => chunk.stream)).toContain('stderr');
+  });
+
+  it('tidak mengalirkan byte di luar budget output', async () => {
+    const chunks: string[] = [];
+    await runProcess({
+      executable: process.execPath,
+      args: ['-e', "process.stdout.write('x'.repeat(200));"],
+      cwd: process.cwd(),
+      env: baseEnv(),
+      timeoutMs: 3_000,
+      maxOutputBytes: 10,
+      signal: SIGNAL,
+      onStream: (chunk) => chunks.push(chunk.text),
+    });
+
+    expect(chunks.join('').length).toBeLessThanOrEqual(10);
+  });
 });

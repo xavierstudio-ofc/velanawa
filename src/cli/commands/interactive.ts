@@ -1,8 +1,20 @@
 // © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
-import { createInterface } from 'node:readline';
+import { createInterface, emitKeypressEvents } from 'node:readline';
 
 import type { SkillPromptEntry } from '../../agent/context.js';
+import {
+  AGENT_MODES,
+  DEFAULT_AGENT_MODE,
+  DEFAULT_EFFORT,
+  EFFORT_LEVELS,
+  PLAN_MODE_POLICY,
+  budgetForEffort,
+  parseAgentMode,
+  parseEffort,
+  type AgentMode,
+  type EffortLevel,
+} from '../../agent/effort.js';
 import { runAgent } from '../../agent/loop.js';
 import { PolicyEngine } from '../../agent/policy.js';
 import { SessionStore } from '../../agent/session-store.js';
@@ -22,6 +34,7 @@ import { LICENSE_ID, OWNER_NOTICE, PRODUCT_NAME } from '../../shared/identity.js
 import { sanitizeTerminal } from '../../shared/terminal.js';
 import { VERSION } from '../../shared/version.js';
 import { createSubagentTool, type SubagentHost } from '../../agent/subagent.js';
+import { TaskBoard } from '../../agent/tasks.js';
 import { discoverSkills, type Skill, type SkillDiscovery } from '../../skills/skills.js';
 import { registerFilesystemTools } from '../../tools/filesystem.js';
 import { resolveActiveModel } from '../agent-runner.js';
@@ -29,16 +42,41 @@ import type { ActiveModel } from '../agent-runner.js';
 import type { CliContext } from '../context.js';
 import { renderBanner } from '../ui/banner.js';
 import { writeErrorLine, writeLine, writeRaw } from '../ui/output.js';
+import { createSlashMenu, type SlashMenu } from '../ui/slash-menu.js';
+import { fitLine, openScreen, statusLine } from '../ui/screen.js';
+import { StreamMirror, WorkingIndicator, describeDispatch } from '../ui/activity.js';
+import {
+  formatBytes,
+  inspectAttachment,
+  renderAttachments,
+  type Attachment,
+} from '../ui/attachment.js';
+import {
+  AGENT_ROLES,
+  SIDEBAR_PAGES,
+  delegationHint,
+  describeAgent,
+  isReadOnlyAgent,
+  listAgents,
+  parseAgentRole,
+  parseSidebarPage,
+  renderSidebar,
+  type AgentRole,
+  type SidebarPage,
+  type SidebarSession,
+} from '../ui/sidebar.js';
 import { printUsage, type UsageSummary } from '../ui/usage.js';
 import { resolveWorkspace } from '../workspace.js';
 import { runAbout } from './about.js';
-import { connectPreset } from './connect.js';
+import { connectPreset, type ConnectResult } from './connect.js';
 import { runConfig } from './config.js';
 import { runDoctor } from './doctor.js';
 import { runVersion } from './version.js';
 import { buildApprovalPrompt } from '../ui/approval.js';
 import { registerGitTools } from '../../tools/git.js';
 import { registerPlannerTools } from '../../tools/planner.js';
+import { registerBrowserTools } from '../../tools/browser.js';
+import { detectVsCode, registerEditorTools } from '../../tools/editor.js';
 import { registerShellTools } from '../../tools/shell.js';
 
 type LineOutcome = 'continue' | 'exit';
@@ -53,6 +91,13 @@ export const LOCAL_COMMANDS: readonly (readonly [string, string])[] = [
   ['/skill', 'daftar skill; /skill use <nama>, /skill clear, /skill show <nama>'],
   ['/mcp', 'status server MCP yang terhubung di sesi ini'],
   ['/model', 'model aktif dan daftar fallback'],
+  ['/effort', 'tingkat usaha: low, medium, high, max'],
+  ['/mode', 'mode kerja agent: build atau plan'],
+  ['/agent', 'pilih agent: build, plan, lead, explorer, reviewer, editor'],
+  ['/attach', 'lampirkan file (semua jenis, termasuk mp4) untuk instruksi berikutnya'],
+  ['/detach', 'hapus semua lampiran'],
+  ['/sidebar', 'pindah halaman sidebar: sessions atau agents'],
+  ['/sessions', 'daftar sesi tersimpan untuk dilanjutkan'],
   ['/connect', 'hubungkan endpoint: /connect (daftar) atau /connect <nama>'],
   ['/clear', 'bersihkan layar'],
   ['/exit', 'keluar (alias: /quit)'],
@@ -86,6 +131,20 @@ interface InteractiveState {
   activeModel: ActiveModel | undefined;
   /** Cooldown in-memory setelah `429 rate_limited`. */
   fallbackCooldown: RateLimitCooldown;
+  /** Tingkat usaha agent; memengaruhi budget iterasi/tool/timeout. */
+  effort: EffortLevel;
+  /** Mode kerja: `build` boleh menulis, `plan` hanya membaca. */
+  mode: AgentMode;
+  /** Halaman sidebar aktif; halaman 1 = sesi + setting, halaman 2 = agent. */
+  sidebar: SidebarPage;
+  /** Agent yang sedang memimpin sesi ini. */
+  agent: AgentRole;
+  /** Lampiran yang menunggu instruksi berikutnya. */
+  attachments: Attachment[];
+  /** Papan tugas antar-agent; mencegah dua agent memegang objective yang sama. */
+  tasks: TaskBoard;
+  /** Output command yang dialirkan selama run; diganti tiap turn. */
+  stream: StreamMirror;
 }
 
 async function loadProviderSummary(context: CliContext): Promise<ProviderSummary> {
@@ -555,6 +614,8 @@ async function finishConnect(
     writeLine(context, context.theme.dim(`  autentikasi: ${result.envName} (siap)`));
   }
 
+  await promptModelName(context, state, result);
+
   await refreshProviderSummary(context, summary);
   try {
     state.activeModel = await resolveActiveModel(context);
@@ -562,6 +623,60 @@ async function finishConnect(
     // Default model belum tentu ada (discovery bisa gagal); /model tetap aman.
   }
   state.fallback = [];
+}
+
+/**
+ * Minta nama model setelah endpoint terhubung.
+ *
+ * Hanya dipanggil bila belum ada model default — yaitu saat discovery gagal
+ * atau endpoint tidak mengembalikan daftar model. Bila discovery berhasil,
+ * bertanya justru mengganggu dan menelan baris input berikutnya.
+ */
+async function promptModelName(
+  context: CliContext,
+  state: InteractiveState,
+  result: ConnectResult,
+): Promise<void> {
+  if (result.defaultModel !== null) {
+    return;
+  }
+
+  writeLine(context, context.theme.bold('Nama model'));
+  if (result.models.length > 0) {
+    writeLine(
+      context,
+      context.theme.dim(`  tersedia: ${result.models.map((model) => model.id).join(', ')}`),
+    );
+  } else {
+    writeLine(context, context.theme.dim('  endpoint tidak mengembalikan daftar model'));
+  }
+  writeLine(context, context.theme.dim('Ketik nama model lalu Enter (kosongkan untuk lewati):'));
+
+  const name = (await state.readLine())?.trim() ?? '';
+  if (name.length === 0) {
+    writeLine(
+      context,
+      context.theme.dim('Dilewati. Atur nanti: velanawa model use <provider>/<model>'),
+    );
+    return;
+  }
+
+  try {
+    const registry = await ProviderRegistry.load(
+      new ConfigStore({ configDir: context.paths.configDir }),
+    );
+    await registry.setDefaultModel(result.provider.id, name);
+    state.activeModel = await resolveActiveModel(context);
+    writeLine(
+      context,
+      `${context.theme.paint('success', 'Model default')}: ${sanitizeTerminal(result.provider.id)}/${sanitizeTerminal(name)}`,
+    );
+  } catch (error) {
+    writeErrorLine(
+      context,
+      `${context.theme.paint('error', 'Model gagal disimpan')}: ${sanitizeTerminal(toError(error).message)}`,
+    );
+  }
 }
 
 function printPresetList(context: CliContext): void {
@@ -616,6 +731,301 @@ function printActiveModel(context: CliContext, state: InteractiveState): void {
       `  ${sanitizeTerminal(entry.providerId)}/${sanitizeTerminal(entry.modelId)}`,
     );
   }
+}
+
+/** Menampilkan atau mengubah tingkat usaha agent. */
+function handleEffortCommand(context: CliContext, line: string, state: InteractiveState): void {
+  const tokens = line.trim().split(/\s+/);
+  const requested = tokens[1];
+
+  if (requested === undefined) {
+    writeLine(context, context.theme.bold('Effort agent'));
+    for (const level of EFFORT_LEVELS) {
+      const marker = level === state.effort ? context.theme.paint('success', '*') : ' ';
+      writeLine(context, `  ${marker} ${level}${level === state.effort ? ' (aktif)' : ''}`);
+    }
+    writeLine(context, context.theme.dim('Ubah: /effort low|medium|high|max'));
+    return;
+  }
+
+  const level = parseEffort(requested);
+  if (level === null) {
+    writeErrorLine(
+      context,
+      `${context.theme.paint('error', 'Effort tidak dikenal')}: ${sanitizeTerminal(requested)} (pakai ${EFFORT_LEVELS.join(', ')})`,
+    );
+    return;
+  }
+
+  state.effort = level;
+  writeLine(
+    context,
+    `${context.theme.paint('success', 'Effort')}: ${level}${context.theme.dim(' (berlaku pada instruksi berikutnya)')}`,
+  );
+}
+
+/** Menampilkan atau mengubah mode kerja agent. */
+function handleModeCommand(context: CliContext, line: string, state: InteractiveState): void {
+  const tokens = line.trim().split(/\s+/);
+  const requested = tokens[1];
+
+  if (requested === undefined) {
+    writeLine(context, context.theme.bold('Mode agent'));
+    for (const mode of AGENT_MODES) {
+      const marker = mode === state.mode ? context.theme.paint('success', '*') : ' ';
+      const note =
+        mode === 'plan' ? 'hanya membaca; tool yang mengubah file ditolak' : 'boleh menulis file';
+      writeLine(context, `  ${marker} ${mode.padEnd(6)} ${context.theme.dim(note)}`);
+    }
+    writeLine(context, context.theme.dim('Ubah: /mode build | /mode plan'));
+    return;
+  }
+
+  const mode = parseAgentMode(requested);
+  if (mode === null) {
+    writeErrorLine(
+      context,
+      `${context.theme.paint('error', 'Mode tidak dikenal')}: ${sanitizeTerminal(requested)} (pakai ${AGENT_MODES.join(', ')})`,
+    );
+    return;
+  }
+
+  state.mode = mode;
+  writeLine(
+    context,
+    `${context.theme.paint('success', 'Mode')}: ${mode}${
+      mode === 'plan' ? context.theme.dim(' (create/edit/delete/shell/git-write ditolak)') : ''
+    }`,
+  );
+}
+
+/** Menampilkan atau mengubah lampiran untuk instruksi berikutnya. */
+async function handleAttachCommand(
+  context: CliContext,
+  line: string,
+  state: InteractiveState,
+): Promise<void> {
+  const [command = '', ...rest] = line.trim().split(/\s+/);
+  const argument = rest.join(' ').trim();
+
+  if (command === '/attach' && argument === '') {
+    if (state.attachments.length === 0) {
+      writeLine(context, context.theme.dim('Belum ada lampiran.'));
+    } else {
+      writeLine(context, context.theme.bold('Lampiran menunggu instruksi'));
+      for (const item of state.attachments) {
+        writeLine(
+          context,
+          `  ${sanitizeTerminal(item.name)} ${context.theme.dim(`(${item.mime}, ${formatBytes(item.bytes)})`)}`,
+        );
+      }
+    }
+    writeLine(
+      context,
+      context.theme.dim(
+        'Tambah: /attach <file> · Hapus: /attach clear [nama] · Semua: /attach clear',
+      ),
+    );
+    return;
+  }
+
+  if (command === '/detach') {
+    state.attachments = [];
+    writeLine(context, context.theme.dim('Lampiran dihapus.'));
+    return;
+  }
+
+  if (argument === 'clear' || argument.startsWith('clear ')) {
+    const target = argument.slice('clear'.length).trim();
+    if (target === '') {
+      state.attachments = [];
+      writeLine(context, context.theme.dim('Semua lampiran dihapus.'));
+      return;
+    }
+
+    const before = state.attachments.length;
+    state.attachments = state.attachments.filter((item) => item.name !== target);
+    writeLine(
+      context,
+      before === state.attachments.length
+        ? context.theme.dim(`Tidak ada lampiran bernama ${sanitizeTerminal(target)}.`)
+        : context.theme.dim(`Lampiran dihapus: ${sanitizeTerminal(target)}`),
+    );
+    return;
+  }
+
+  const result = await inspectAttachment(argument, state.workspace);
+  if ('error' in result) {
+    writeErrorLine(context, context.theme.paint('error', sanitizeTerminal(result.error)));
+    return;
+  }
+
+  const duplicate = state.attachments.some((item) => item.path === result.attachment.path);
+  if (duplicate) {
+    writeLine(context, context.theme.dim(`Sudah terlampir: ${sanitizeTerminal(argument)}`));
+    return;
+  }
+
+  state.attachments.push(result.attachment);
+  writeLine(
+    context,
+    `${context.theme.paint('success', 'Lampiran')}: ${sanitizeTerminal(result.attachment.name)} ${context.theme.dim(`${result.attachment.mime}, ${formatBytes(result.attachment.bytes)}`)}`,
+  );
+}
+
+/** Menggabungkan instruksi dengan lampiran yang menunggu. */
+async function withAttachments(instruction: string, state: InteractiveState): Promise<string> {
+  if (state.attachments.length === 0) {
+    return instruction;
+  }
+
+  return `${instruction}\n\n${await renderAttachments(state.attachments)}`;
+}
+
+/** Menampilkan atau mengubah agent yang memimpin sesi. */
+function handleAgentCommand(context: CliContext, line: string, state: InteractiveState): void {
+  const tokens = line.trim().split(/\s+/);
+  const requested = tokens[1];
+
+  if (requested === undefined) {
+    writeLine(context, context.theme.bold('Agent tersedia'));
+    for (const agent of listAgents()) {
+      const marker = agent.role === state.agent ? context.theme.paint('success', '*') : ' ';
+      writeLine(
+        context,
+        `  ${marker} ${agent.label.padEnd(9)} ${context.theme.dim(agent.description)}`,
+      );
+    }
+    writeLine(context, context.theme.dim('Ubah: /agent <nama>'));
+    return;
+  }
+
+  const role = parseAgentRole(requested);
+  if (role === null) {
+    writeErrorLine(
+      context,
+      `${context.theme.paint('error', 'Agent tidak dikenal')}: ${sanitizeTerminal(requested)} (pakai ${AGENT_ROLES.join(', ')})`,
+    );
+    return;
+  }
+
+  state.agent = role;
+
+  // Agent yang hanya membaca memaksa mode plan supaya tidak ada tool yang
+  // bisa menulis hanya karena pergantian agent.
+  if (isReadOnlyAgent(role)) {
+    state.mode = 'plan';
+  } else if (role === 'build') {
+    state.mode = 'build';
+  }
+
+  const agent = describeAgent(role);
+  writeLine(
+    context,
+    `${context.theme.paint('success', 'Agent')}: ${agent.label}${context.theme.dim(` · ${agent.description}`)}`,
+  );
+  if (state.mode === 'plan') {
+    writeLine(context, context.theme.paint('warning', 'Mode plan aktif: file tidak akan diubah.'));
+  }
+  if (agent.profile !== null) {
+    writeLine(context, context.theme.dim(`Delegasi memakai profil subagent "${agent.profile}".`));
+  }
+}
+
+/**
+ * Menampilkan sidebar atau memindah halamannya.
+ *
+ * Sidebar digambar sebagai teks biasa (bukan panel terminal) supaya tetap
+ * terbaca saat output dipipe dan tidak bentrok dengan kolom chat.
+ */
+async function handleSidebarCommand(
+  context: CliContext,
+  line: string,
+  state: InteractiveState,
+): Promise<void> {
+  const requested = line.trim().split(/\s+/)[1];
+
+  if (requested !== undefined) {
+    const page = parseSidebarPage(requested);
+    if (page === null) {
+      writeErrorLine(
+        context,
+        `${context.theme.paint('error', 'Halaman tidak dikenal')}: ${sanitizeTerminal(requested)} (pakai ${SIDEBAR_PAGES.join(', ')})`,
+      );
+      return;
+    }
+
+    state.sidebar = page;
+  }
+
+  const sessions = await loadSidebarSessions(state);
+  for (const row of renderSidebar({
+    page: state.sidebar,
+    sessions,
+    settings: {
+      mode: state.mode,
+      effort: state.effort,
+      model:
+        state.activeModel === undefined
+          ? null
+          : `${state.activeModel.provider.id}/${state.activeModel.modelId}`,
+      workspace: state.workspace,
+    },
+    activeAgent: state.agent,
+    width: Math.min(context.columns, 34),
+    tasks: state.tasks.list().map((task) => ({ agent: task.agent, objective: task.objective })),
+  })) {
+    writeLine(context, row);
+  }
+
+  writeLine(context, context.theme.dim('Halaman: /sidebar sessions | /sidebar agents'));
+}
+
+/** Daftar sesi untuk sidebar; kegagalan baca dikembalikan sebagai daftar kosong. */
+async function loadSidebarSessions(state: InteractiveState): Promise<readonly SidebarSession[]> {
+  try {
+    const entries = await state.store.list();
+    return entries.slice(0, 12).map((entry) => ({
+      id: entry.id,
+      createdAt: entry.createdAt,
+      eventCount: entry.eventCount,
+      active: entry.id === state.session.id,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** Daftar sesi tersimpan; mudah dilanjutkan dengan `velanawa --resume <id>`. */
+async function printSessions(context: CliContext, state: InteractiveState): Promise<void> {
+  let entries;
+  try {
+    entries = await state.store.list();
+  } catch (error) {
+    writeErrorLine(
+      context,
+      `${context.theme.paint('error', 'Daftar sesi gagal dibaca')}: ${sanitizeTerminal(toError(error).message)}`,
+    );
+    return;
+  }
+
+  if (entries.length === 0) {
+    writeLine(context, context.theme.dim('Belum ada sesi tersimpan.'));
+    return;
+  }
+
+  writeLine(context, context.theme.bold(`Sesi tersimpan (${String(entries.length)})`));
+  for (const entry of entries.slice(0, 15)) {
+    const active = entry.id === state.session.id ? context.theme.paint('success', '*') : ' ';
+    writeLine(
+      context,
+      `  ${active} ${sanitizeTerminal(entry.id)}  ${context.theme.dim(`${String(entry.eventCount)} event · ${entry.createdAt}`)}`,
+    );
+  }
+  if (entries.length > 15) {
+    writeLine(context, context.theme.dim(`  … ${String(entries.length - 15)} sesi lain`));
+  }
+  writeLine(context, context.theme.dim('Lanjutkan: velanawa --resume <id>'));
 }
 
 function printMcpConnections(
@@ -703,6 +1113,28 @@ async function runInstruction(
   const approve = buildApprovalPrompt(context, { readLine: state.readLine });
   state.session.setActiveModel(active.provider.id, active.modelId);
 
+  // Animasi hanya hidup sampai token pertama; setelah itu output model yang
+  // menjadi indikator. Non-TTY tidak menulis apa pun.
+  const working = new WorkingIndicator({
+    write: (text) => {
+      context.stderr.write(text);
+    },
+    enabled: context.stdinIsTTY && context.stdoutIsTTY,
+  });
+
+  // Output command mengalir ke stdout apa adanya (diprefiks `│ `), tetapi
+  // hanya pada TTY: pipa tetap menerima hasil tool yang rapi, bukan output
+  // mentah command.
+  state.stream = new StreamMirror({
+    write: (text) => {
+      writeRaw(context, text);
+    },
+    enabled: context.stdinIsTTY && context.stdoutIsTTY,
+    beforeWrite: () => {
+      working.stop();
+    },
+  });
+
   const selectedSkillEntries = state.selectedSkills
     .map((name) => state.skillDiscovery.skills.find((skill) => skill.name === name))
     .filter((skill): skill is Skill => skill !== undefined)
@@ -711,9 +1143,26 @@ async function runInstruction(
   // Tool MCP selalu permission `external`. Tanpa override ini default policy
   // menolak; dengan override `ask`, setiap panggilan wajib disetujui pengguna.
   const hasMcpTools = state.mcp?.hasTools === true;
-  const policy = hasMcpTools ? new PolicyEngine({ external: 'ask' }) : undefined;
+  // Mode plan menolak semua tool yang mengubah workspace, bukan sekadar `ask`.
+  const policyOverrides = {
+    ...(hasMcpTools ? { external: 'ask' as const } : {}),
+    ...(state.mode === 'plan' ? PLAN_MODE_POLICY : {}),
+  };
+  const policy =
+    Object.keys(policyOverrides).length > 0 ? new PolicyEngine(policyOverrides) : undefined;
 
-  writeLine(context, context.theme.dim(`${active.provider.id}/${active.modelId}`));
+  writeLine(
+    context,
+    context.theme.dim(
+      `${active.provider.id}/${active.modelId} · ${state.mode} · effort ${state.effort}`,
+    ),
+  );
+  if (state.mode === 'plan') {
+    writeLine(
+      context,
+      context.theme.paint('warning', 'Mode plan: file tidak akan diubah; hanya baca dan analisis.'),
+    );
+  }
   if (selectedSkillEntries.length > 0) {
     writeLine(
       context,
@@ -736,8 +1185,10 @@ async function runInstruction(
     );
   }
 
+  working.start(state.agent, 'berpikir');
+
   try {
-    for await (const event of runAgent(line, {
+    for await (const event of runAgent(await withAttachments(line, state), {
       adapter: active.adapter,
       adapterContext: active.adapterContext,
       model: active.modelId,
@@ -749,9 +1200,12 @@ async function runInstruction(
       session: state.session,
       sessionSink: (event) => state.store.append(state.session.id, event),
       approve,
+      budget: budgetForEffort(state.effort),
       fallback: await resolveFallbackCandidates(context, state),
       system:
         `Workspace: ${state.workspace}\n` +
+        `Agent: ${describeAgent(state.agent).label} (${describeAgent(state.agent).description}).\n` +
+        (delegationHint(state.agent) ?? '') +
         'Semua path tool relatif terhadap workspace. Baca file sebelum mengedit; ' +
         'gunakan edit_file dengan konteks tepat dan tinjau diff yang dihasilkan. ' +
         'Shell: utamakan command + args terpisah; shell:true hanya bila perlu. ' +
@@ -765,19 +1219,47 @@ async function runInstruction(
     })) {
       switch (event.type) {
         case 'text_delta':
+          working.stop();
+          state.stream.flush();
           printed = true;
           writeRaw(context, sanitizeTerminal(event.text));
           break;
 
         case 'tool_call_start':
+          working.stop();
+          state.stream.flush();
           if (printed) {
             writeLine(context);
             printed = false;
           }
-          writeErrorLine(context, context.theme.dim(`tool: ${sanitizeTerminal(event.name)}`));
+          // `subagent_run` menunggu argumennya supaya baris dispatch bisa
+          // menyebut profil dan objective, bukan sekadar nama tool.
+          if (event.name !== 'subagent_run') {
+            writeErrorLine(context, context.theme.dim(`tool: ${sanitizeTerminal(event.name)}`));
+          }
+          working.start(state.agent, event.name === 'subagent_run' ? 'mendelegasikan' : 'bekerja');
           break;
 
+        case 'tool_call': {
+          if (event.name !== 'subagent_run') {
+            break;
+          }
+
+          working.stop();
+          if (printed) {
+            writeLine(context);
+            printed = false;
+          }
+          writeErrorLine(
+            context,
+            context.theme.dim(describeDispatch(state.agent, event.arguments)),
+          );
+          break;
+        }
+
         case 'tool_result': {
+          working.stop();
+          state.stream.flush();
           if (printed) {
             writeLine(context);
             printed = false;
@@ -856,6 +1338,7 @@ async function runInstruction(
       }
     }
   } catch (error) {
+    working.stop();
     if (printed) {
       writeLine(context);
     }
@@ -865,12 +1348,16 @@ async function runInstruction(
     );
     return;
   } finally {
+    working.stop();
     state.controller = undefined;
   }
 
   if (printed) {
     writeLine(context);
   }
+
+  // Lampiran terpakai sekali: instruksi berikutnya memulai dari daftar kosong.
+  state.attachments = [];
 
   completeFooter(context, { stopReason });
   if (stopReason === 'completed') {
@@ -960,6 +1447,42 @@ async function handleLine(
     return 'continue';
   }
 
+  if (lower === '/effort' || lower.startsWith('/effort ')) {
+    handleEffortCommand(context, line, state);
+    return 'continue';
+  }
+
+  if (lower === '/mode' || lower.startsWith('/mode ')) {
+    handleModeCommand(context, line, state);
+    return 'continue';
+  }
+
+  if (lower === '/agent' || lower.startsWith('/agent ')) {
+    handleAgentCommand(context, line, state);
+    return 'continue';
+  }
+
+  if (lower === '/sidebar' || lower.startsWith('/sidebar ')) {
+    await handleSidebarCommand(context, line, state);
+    return 'continue';
+  }
+
+  if (lower === '/attach' || lower.startsWith('/attach ')) {
+    await handleAttachCommand(context, line, state);
+    return 'continue';
+  }
+
+  if (lower === '/detach') {
+    state.attachments = [];
+    writeLine(context, context.theme.dim('Lampiran dihapus.'));
+    return 'continue';
+  }
+
+  if (lower === '/sessions') {
+    await printSessions(context, state);
+    return 'continue';
+  }
+
   if (lower === '/connect' || lower.startsWith('/connect ')) {
     await handleConnectCommand(context, line, summary, state);
     return 'continue';
@@ -1039,6 +1562,7 @@ export async function runInteractive(
 ): Promise<number> {
   const workspace = resolveWorkspace(context.cwd, workspaceArgument);
   const summary = await loadProviderSummary(context);
+
   printStartup(context, workspace, summary);
 
   const store = new SessionStore({ dataDir: context.paths.dataDir });
@@ -1079,6 +1603,14 @@ export async function runInteractive(
     fallback: [],
     activeModel: undefined,
     fallbackCooldown: new RateLimitCooldown(),
+    effort: DEFAULT_EFFORT,
+    mode: DEFAULT_AGENT_MODE,
+    sidebar: 'sessions',
+    agent: 'build',
+    attachments: [],
+    tasks: new TaskBoard(),
+    // Placeholder sampai turn pertama membuat mirror sesuai TTY.
+    stream: new StreamMirror({ write: () => undefined, enabled: false }),
   };
 
   if (options.selectSkills !== undefined && options.selectSkills.length > 0) {
@@ -1119,9 +1651,24 @@ export async function runInteractive(
   try {
     const registry = new ToolRegistry();
     await registerFilesystemTools(registry, { workspaceRoot: workspace });
-    await registerShellTools(registry, { workspaceRoot: workspace });
+    await registerShellTools(registry, {
+      workspaceRoot: workspace,
+      // Paritas terminal: output command muncul saat berjalan, bukan hanya
+      // saat tool selesai. Non-TTY tidak menulis apa pun.
+      onStream: (chunk) => {
+        state.stream.push(chunk.text);
+      },
+    });
     await registerGitTools(registry, { workspaceRoot: workspace });
     registerPlannerTools(registry);
+    registerBrowserTools(registry);
+
+    // Integrasi editor hanya didaftarkan saat sesi benar-benar berada di
+    // terminal VS Code; di terminal lain tool tidak muncul sama sekali.
+    if (detectVsCode(context.env)) {
+      registerEditorTools(registry, { workspaceRoot: workspace, env: context.env });
+    }
+
     state.tools = registry;
 
     // Subagent didaftarkan setelah tool inti; tool subagent sendiri tidak
@@ -1134,6 +1681,7 @@ export async function runInteractive(
         adapterContext: prepareContext(subagentProvider, context.env),
         model: subagentProvider.models[0]?.id ?? '',
         tools: registry,
+        board: state.tasks,
       };
       registry.register(createSubagentTool(subagentHost));
     }
@@ -1187,12 +1735,33 @@ export async function runInteractive(
   }
 
   let exitCode = 0;
-  const prompt = `${context.theme.paint('primary', 'velanawa')}${context.theme.dim(' › ')}`;
+  const screenOn = context.stdinIsTTY && context.stdoutIsTTY;
+  const closeScreen = openScreen((text) => context.stdout.write(text), { interactive: screenOn });
+
+  // Baris status digambar ulang sebelum tiap prompt; isinya selalu keadaan
+  // sesi saat ini (mode, effort, model) sehingga tidak ada state duplikat.
+  const buildPrompt = (): string => {
+    const active = state.activeModel;
+    const status =
+      active === undefined
+        ? null
+        : statusLine({
+            mode: state.mode,
+            effort: state.effort,
+            model: `${active.provider.id}/${active.modelId}`,
+            workspace: state.workspace,
+          });
+
+    const header =
+      status === null ? '' : `${context.theme.dim(fitLine(status, context.columns))}\n`;
+    return `${header}${context.theme.paint('primary', 'velanawa')}${context.theme.dim(' › ')}`;
+  };
+
   const readline = createInterface({
     input: process.stdin,
     output: process.stdout,
     terminal: context.stdinIsTTY,
-    prompt,
+    prompt: buildPrompt(),
   });
 
   // Satu iterator dipakai bersama prompt utama dan approval agar baris
@@ -1202,6 +1771,40 @@ export async function runInteractive(
     const next = await lines.next();
     return next.done === true ? null : next.value;
   };
+
+  // Menu `/` hanya pada terminal interaktif; output yang dipipe harus tetap bersih.
+  let menu: SlashMenu | undefined;
+  let menuHeight = 0;
+  if (context.stdinIsTTY && context.stdoutIsTTY) {
+    menu = createSlashMenu({
+      commands: LOCAL_COMMANDS,
+      columns: context.columns,
+      host: {
+        write: (text) => {
+          context.stdout.write(text);
+        },
+        get height() {
+          return menuHeight;
+        },
+        setHeight: (height) => {
+          menuHeight = height;
+        },
+      },
+    });
+
+    readline.on('line', () => {
+      menu?.clear();
+    });
+
+    // Satu listener saja untuk seluruh sesi; `readline.line` selalu berisi
+    // isi baris saat ini sehingga menu ikut berubah tanpa state tambahan.
+    emitKeypressEvents(process.stdin, readline);
+    process.stdin.on('keypress', () => {
+      setImmediate(() => {
+        menu?.update(readline.line);
+      });
+    });
+  }
 
   readline.on('SIGINT', () => {
     if (state.controller !== undefined) {
@@ -1219,6 +1822,7 @@ export async function runInteractive(
 
   try {
     if (context.stdinIsTTY) {
+      readline.setPrompt(buildPrompt());
       readline.prompt();
     }
 
@@ -1234,11 +1838,13 @@ export async function runInteractive(
       }
 
       if (context.stdinIsTTY) {
+        readline.setPrompt(buildPrompt());
         readline.prompt();
       }
     }
   } finally {
     readline.close();
+    closeScreen();
     if (state.mcp !== undefined) {
       await state.mcp.disconnectAll().catch(() => undefined);
     }

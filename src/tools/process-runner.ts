@@ -28,6 +28,14 @@ export interface ProcessRunnerOptions {
   readonly maxOutputBytes: number;
   /** Signal pembatalan dari parent. */
   readonly signal: AbortSignal;
+  /**
+   * Potongan output apa adanya saat proses berjalan.
+   *
+   * Hanya dipanggil untuk byte yang masuk budget dan sudah didekode utuh;
+   * pemanggil yang bertanggung jawab menyanitasi teks sebelum ditampilkan.
+   */
+  readonly onStream?:
+    ((chunk: { readonly stream: 'stdout' | 'stderr'; readonly text: string }) => void) | undefined;
 }
 
 /** Hasil eksekusi proses. */
@@ -69,30 +77,35 @@ function capture(): Captured {
   return { text: '', bytes: 0, truncated: false, decoder: new StringDecoder('utf8') };
 }
 
-function append(captured: Captured, chunk: Buffer, budget: OutputBudget): void {
+function append(captured: Captured, chunk: Buffer, budget: OutputBudget): string {
   if (captured.truncated) {
-    return;
+    return '';
   }
 
   const remaining = budget.remaining;
 
   if (chunk.byteLength <= remaining) {
-    captured.text += captured.decoder.write(chunk);
+    const text = captured.decoder.write(chunk);
+    captured.text += text;
     captured.bytes += chunk.byteLength;
     budget.remaining -= chunk.byteLength;
-    return;
+    return text;
   }
+
+  let text = '';
 
   if (remaining > 0) {
     // StringDecoder hanya mengeluarkan karakter UTF-8 lengkap; byte setengah
     // karakter di ujung slice ditahan decoder dan tidak ikut ditulis.
     const slice = chunk.subarray(0, remaining);
-    captured.text += captured.decoder.write(slice);
+    text = captured.decoder.write(slice);
+    captured.text += text;
     captured.bytes += remaining;
     budget.remaining = 0;
   }
 
   captured.truncated = true;
+  return text;
 }
 
 /**
@@ -218,11 +231,17 @@ export async function runProcess(options: ProcessRunnerOptions): Promise<Process
     };
 
     child.stdout?.on('data', (chunk: Buffer) => {
-      append(stdout, chunk, budget);
+      const text = append(stdout, chunk, budget);
+      if (text.length > 0) {
+        options.onStream?.({ stream: 'stdout', text });
+      }
     });
 
     child.stderr?.on('data', (chunk: Buffer) => {
-      append(stderr, chunk, budget);
+      const text = append(stderr, chunk, budget);
+      if (text.length > 0) {
+        options.onStream?.({ stream: 'stderr', text });
+      }
     });
 
     child.on('error', (error) => {

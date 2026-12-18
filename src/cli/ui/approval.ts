@@ -88,6 +88,25 @@ export function readLineFrom(input: NodeJS.ReadableStream): Promise<string | nul
   });
 }
 
+/**
+ * Path yang harus diketik ulang untuk menyetujui penghapusan file.
+ *
+ * `null` berarti aksi bukan penghapusan file dan cukup memakai jawaban yes/no.
+ * Hanya tool `delete_file` yang diperlakukan khusus; penghapusan lain (misal
+ * `rm` lewat shell) tetap memakai alur approval biasa.
+ */
+function confirmPath(request: {
+  readonly toolName: string;
+  readonly input: Readonly<Record<string, unknown>>;
+}): string | null {
+  if (request.toolName !== 'delete_file') {
+    return null;
+  }
+
+  const path = request.input['path'];
+  return typeof path === 'string' && path.trim().length > 0 ? path.trim() : null;
+}
+
 export interface ApprovalPromptOptions {
   /** Sumber satu baris jawaban; default membaca `process.stdin`. */
   readonly readLine?: (() => Promise<string | null>) | undefined;
@@ -138,6 +157,24 @@ export function buildApprovalPrompt(
       context,
       `  detail     : ${sanitizeTerminal(summarizeInput(request.input ?? {}, 120))}`,
     );
+
+    // Penghapusan file tidak cukup dengan "yes": pengguna harus mengetik ulang
+    // path persisnya. Salah ketik berarti batal, bukan setuju.
+    const deletion = confirmPath(request);
+    if (deletion !== null) {
+      writeErrorLine(
+        context,
+        context.theme.paint('warning', `  Hapus permanen: ${sanitizeTerminal(deletion)}`),
+      );
+      writeErrorLine(
+        context,
+        context.theme.dim('  ketik path persis itu untuk melanjutkan, atau Enter untuk batal'),
+      );
+
+      const typed = await readLine();
+      return typed !== null && typed.trim() === deletion;
+    }
+
     writeErrorLine(
       context,
       context.theme.dim('  ketik  yes/y  untuk setuju · no/n  untuk tolak · cancel untuk batal'),

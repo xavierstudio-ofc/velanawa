@@ -8,6 +8,7 @@ import { runAbout } from './commands/about.js';
 import { runConfig } from './commands/config.js';
 import { runDoctor } from './commands/doctor.js';
 import { runInteractive } from './commands/interactive.js';
+import { runNewProject } from './commands/new.js';
 import {
   runSessionClear,
   runSessionDelete,
@@ -97,6 +98,13 @@ export function buildProgram(context: CliContext): Command {
         resume: options.resume,
         selectSkills: options.skill ?? [],
       });
+    });
+
+  program
+    .command('new <folder>')
+    .description('buat folder project baru (wajib) lalu mulai sesi di dalamnya')
+    .action(async (folder: string) => {
+      process.exitCode = await runNewProject(context, folder);
     });
 
   program

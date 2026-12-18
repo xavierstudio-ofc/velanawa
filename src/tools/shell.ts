@@ -75,6 +75,14 @@ export interface ShellToolOptions {
   readonly limits?: Partial<ShellLimits> | undefined;
   /** Environment sumber; default `process.env`. */
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  /**
+   * Output langsung selama command berjalan (paritas terminal).
+   *
+   * Teks mentah; penerima wajib menyanitasi sebelum menampilkannya. Tidak
+   * dipanggil untuk output yang sudah melewati budget.
+   */
+  readonly onStream?:
+    ((chunk: { readonly stream: 'stdout' | 'stderr'; readonly text: string }) => void) | undefined;
 }
 
 class ShellToolError extends Error {
@@ -340,6 +348,7 @@ export async function createShellTools(
           timeoutMs,
           maxOutputBytes: limits.maxOutputBytes,
           signal: context.signal,
+          ...(options.onStream === undefined ? {} : { onStream: options.onStream }),
         });
 
         const header = [

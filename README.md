@@ -161,6 +161,7 @@ merusak file.
 | Perintah | Fungsi |
 |---|---|
 | `velanawa [workspace]` | buka sesi interaktif di workspace |
+| `velanawa new <folder>` | buat folder project baru (wajib) lalu mulai di dalamnya |
 | `velanawa --resume <id>` | lanjutkan session yang tersimpan |
 | `velanawa --skill <nama>` | muat skill untuk sesi ini (boleh diulang) |
 | `velanawa about` | identitas, versi, lisensi, lokasi data |
@@ -183,8 +184,61 @@ Semua perintah menerima `--json` untuk otomasi.
 /about    identitas & lisensi  /mcp      status server MCP
 /config   lokasi data          /clear    bersihkan layar
 /doctor   periksa lingkungan   /version  versi & notice kepemilikan
-/exit     keluar
+/effort   low|medium|high|max  /mode     build | plan
+/agent    build|plan|lead|...   /sidebar  sessions | agents
+/attach   lampirkan file        /detach   hapus semua lampiran
+/sessions daftar sesi          /exit     keluar
 ```
+
+Sesi berjalan di layar penuh (alternate screen), jadi scrollback terminal Anda
+kembali utuh setelah keluar. Baris status di atas prompt selalu menunjukkan
+`mode · effort · model · folder`. Output yang dipipe tidak menerima escape
+sequence sama sekali.
+
+`/agent` memilih peran yang memimpin sesi: `build` menulis file, `plan` hanya
+membaca, `lead` memecah tugas dan mendelegasikannya ke `explorer`, `reviewer`,
+dan `editor` lewat `subagent_run`. Memilih agent yang hanya membaca otomatis
+mengaktifkan mode plan.
+
+`/sidebar sessions` menampilkan setting aktif dan daftar sesi tersimpan;
+`/sidebar agents` menampilkan semua agent beserta peran dan agent yang aktif.
+Agent yang sedang memegang tugas ditandai `◐` beserta objective-nya.
+
+Saat agent bekerja pada TTY, satu baris berputar menampilkan peran dan
+aktifitasnya (`⠋ ⚒ build · bekerja`), dan delegasi tampil sebagai
+`✦ lead → ⌕ explorer · <objective>`. Satu agent hanya memegang satu tugas:
+delegasi kedua ke agent yang masih sibuk ditolak, jadi tidak ada dua penulis
+pada objective yang sama. Output non-TTY tetap bebas escape sequence.
+
+Output `run_shell` juga mengalir langsung dengan prefiks `│ ` selama command
+berjalan, mirip terminal biasa; hasil tool lengkap tetap dicetak setelahnya.
+
+`/attach <file>` menempelkan lampiran untuk instruksi berikutnya; semua jenis
+file diterima, termasuk `mp4`, `pdf`, dan arsip. File teks kecil (≤ 64 KB)
+diikutsertakan isinya, file biner cukup dirujuk lewat path + ukuran sehingga
+agent membacanya dengan tool yang sesuai. `/attach` tanpa argumen menampilkan
+daftar, `/attach clear [nama]` membuang satu, `/detach` membuang semua.
+Lampiran terpakai sekali, lalu daftar kembali kosong.
+
+Agent punya dua kemampuan jaringan yang selalu minta izin:
+
+- `fetch_url` — browser internal untuk membaca halaman atau endpoint HTTPS
+  (HTML diubah menjadi teks). Permission `network`, jadi setiap kunjungan
+  butuh persetujuan; IP privat, metadata cloud, dan HTTP non-loopback ditolak.
+- `open_in_vscode` — hanya terdaftar bila sesi berjalan di terminal VS Code
+  (`TERM_PROGRAM=vscode`). Membuka file di jendela yang sedang aktif lewat CLI
+  `code`, permission `shell`, dan path di luar workspace ditolak.
+
+Mengetik `/` memunculkan menu perintah langsung di bawah baris input; menu
+hanya tampil pada terminal interaktif sehingga output yang dipipe tetap bersih.
+
+`/effort` mengatur anggaran runtime agent (iterasi, panggilan tool, retry,
+timeout): `low` paling hemat, `max` paling agresif. `/mode plan` menolak semua
+tool yang mengubah workspace tanpa kecuali — berguna untuk membaca dan
+menganalisis sebelum mengubah file.
+
+Menghapus file tidak pernah cukup dengan `yes`: prompt meminta Anda mengetik
+ulang path persisnya, dan salah ketik berarti batal.
 
 Endpoint bawaan `/connect`: `deepseek`, `claude`, `openai`, `9router`,
 `openrouter`, `groq`, `mistral`, `xai`, `gemini`, `ollama`, `lmstudio`.

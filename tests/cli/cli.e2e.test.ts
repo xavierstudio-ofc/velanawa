@@ -203,7 +203,7 @@ describe('velanawa --version', () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('█');
-    expect(result.stdout).toContain('Velanawa 1.1.3');
+    expect(result.stdout).toContain('Velanawa 1.2.0');
     expect(result.stdout).toContain('© Velanawa · Dibuat oleh Xavier');
     expect(result.stdout).toContain('VLNW-XVR-20261214');
     expect(result.stdout.includes('\u001b')).toBe(false);
@@ -216,7 +216,7 @@ describe('velanawa --version', () => {
 
     const payload = JSON.parse(result.stdout) as Record<string, string>;
     expect(payload.product).toBe('Velanawa');
-    expect(payload.version).toBe('1.1.3');
+    expect(payload.version).toBe('1.2.0');
     expect(payload.executable).toBe('velanawa');
     expect(payload.owner).toBe('Xavier');
     expect(payload.licenseId).toBe('VLNW-XVR-20261214');
@@ -404,6 +404,43 @@ describe('velanawa model fallback (CLI nyata)', () => {
   });
 });
 
+describe('velanawa new (project wajib folder)', () => {
+  it('membuat folder, menyiapkan AGENTS.md, lalu masuk sesi di folder itu', () => {
+    const folder = `project-baru-${String(Date.now())}`;
+    const result = runCli(['new', folder], { input: '/exit\n' });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Project dibuat');
+    expect(result.stdout).toContain('AGENTS.md disiapkan');
+    expect(result.stdout).toContain(folder);
+
+    const created = join(tempRoot, folder, 'AGENTS.md');
+    expect(existsSync(created)).toBe(true);
+  });
+
+  it('menolak project tanpa nama folder dan folder absolut', () => {
+    const missing = runCli(['new'], { input: '/exit\n' });
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain('<folder>');
+
+    const absolute = runCli(['new', 'C:\\project-luar'], { input: '/exit\n' });
+    expect(absolute.status).toBe(1);
+    expect(absolute.stderr).toContain('relatif');
+  });
+
+  it('menolak folder yang sudah berisi file', () => {
+    const folder = `project-terisi-${String(Date.now())}`;
+    const full = join(tempRoot, folder);
+    mkdirSync(full, { recursive: true });
+    writeFileSync(join(full, 'catatan.txt'), 'sudah ada', 'utf8');
+
+    const result = runCli(['new', folder], { input: '/exit\n' });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('sudah berisi file');
+  });
+});
+
 describe('penanganan error', () => {
   it('menolak workspace yang tidak ada tanpa stack trace', () => {
     const result = runCli(['tidak-ada-folder-ini']);
@@ -434,6 +471,57 @@ describe('prompt interaktif (stdin dipipe)', () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('Belum ada provider yang dikonfigurasi');
     expect(result.stdout).toContain('Rilis stabil');
+  });
+
+  it('menampilkan effort, mode, dan sesi tersimpan', () => {
+    const result = runCli([], { input: '/effort\n/mode\n/sessions\n/exit\n' });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Effort agent');
+    expect(result.stdout).toContain('medium (aktif)');
+    expect(result.stdout).toContain('Mode agent');
+    expect(result.stdout).toContain('build');
+    expect(result.stdout).toMatch(/Belum ada sesi tersimpan|Sesi tersimpan/);
+  });
+
+  it('mengubah effort dan mode, serta menolak nilai tak dikenal', () => {
+    const result = runCli([], {
+      input: '/effort max\n/mode plan\n/effort turbo\n/mode yolo\n/exit\n',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Effort: max');
+    expect(result.stdout).toContain('Mode: plan');
+    expect(result.stderr).toContain('Effort tidak dikenal');
+    expect(result.stderr).toContain('Mode tidak dikenal');
+  });
+
+  it('mengganti agent dan memindah halaman sidebar', () => {
+    const result = runCli([], {
+      input:
+        '/agent\n/agent explorer\n/sidebar\n/sidebar agents\n/agent turbo\n/sidebar ketiga\n/exit\n',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Agent tersedia');
+    expect(result.stdout).toContain('Agent: explorer');
+    expect(result.stdout).toContain('Mode plan aktif');
+    expect(result.stdout).toContain('agent aktif: explorer');
+    expect(result.stderr).toContain('Agent tidak dikenal');
+    expect(result.stderr).toContain('Halaman tidak dikenal');
+    // Pipa bukan TTY: tidak boleh ada satu frame animasi pun.
+    expect(result.stdout.includes('\u001b')).toBe(false);
+    expect(result.stderr.includes('\u001b')).toBe(false);
+  });
+
+  it('melampirkan dan menghapus lampiran file', () => {
+    const result = runCli([], {
+      input: '/attach\n/attach tidak-ada.mp4\n/attach ../luar.txt\n/detach\n/exit\n',
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Belum ada lampiran');
+    expect(result.stderr).toContain('File tidak ditemukan');
   });
 
   it('menjalankan perintah lokal /help dan /config', () => {
@@ -509,6 +597,28 @@ describe('prompt interaktif (stdin dipipe)', () => {
 
     const list = runCli(['provider', 'list', '--json'], { env });
     expect((JSON.parse(list.stdout) as { providers: unknown[] }).providers).toHaveLength(1);
+  });
+
+  it('meminta nama model setelah connect bila endpoint tidak mengembalikan model', async () => {
+    const env = { VELANAWA_CONFIG_DIR: join(tempRoot, 'config-connect-manual') };
+    server.handler = (_request, response) => {
+      sendJson(response, 200, { data: [] });
+    };
+
+    const result = await runCliAsync([], {
+      input: `/connect custom manual openai-chat ${server.baseUrl}\nmodel-tulis-tangan\n/exit\n`,
+      env,
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Nama model');
+    expect(result.stdout).toContain('Model default: manual/model-tulis-tangan');
+
+    const list = runCli(['provider', 'list', '--json'], { env });
+    const payload = JSON.parse(list.stdout) as {
+      defaultModel: { providerId: string; modelId: string };
+    };
+    expect(payload.defaultModel).toEqual({ providerId: 'manual', modelId: 'model-tulis-tangan' });
   });
 
   it('menjalankan instruksi lewat provider nyata dan streaming ke stdout', async () => {

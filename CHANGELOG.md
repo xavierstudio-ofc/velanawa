@@ -5,6 +5,56 @@
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/); versi mengikuti
 Semantic Versioning.
 
+## [1.2.0] — 2026-12-18
+
+Rilis UI terminal penuh: layar alternatif, menu `/`, sidebar dua halaman,
+agent yang saling mendelegasikan dengan animasi kerja, lampiran semua jenis
+file, browser internal, integrasi VS Code, dan paritas output terminal.
+
+### Ditambahkan
+
+- `velanawa new <folder>`: project baru wajib folder; folder dibuat,
+  `AGENTS.md` disiapkan, lalu sesi dimulai di dalamnya. Folder absolut atau
+  yang sudah berisi file ditolak.
+- Menu perintah `/` langsung di bawah baris input (hanya pada TTY).
+- `/effort low|medium|high|max` yang benar-benar mengubah anggaran iterasi,
+  panggilan tool, retry, dan timeout agent.
+- `/mode build|plan`: mode plan menolak semua tool yang mengubah workspace.
+- `/sessions`: daftar sesi tersimpan.
+- `/agent build|plan|lead|explorer|reviewer|editor`: peran yang memimpin sesi;
+  agent baca-saja otomatis memaksa mode plan dan `lead` mendelegasikan lewat
+  `subagent_run`.
+- `/sidebar sessions|agents`: halaman 1 berisi setting + sesi tersimpan,
+  halaman 2 berisi semua agent dan agent aktif, plus penanda `◐` dan objective
+  untuk agent yang sedang memegang tugas.
+- Animasi kerja agent pada TTY: satu baris berputar (`⠋ ⚒ build · berpikir`)
+  tampil saat menunggu token pertama dan saat tool berjalan, lalu bersih sendiri.
+  Delegasi `subagent_run` dicetak sebagai `✦ lead → ⌕ explorer · <objective>`.
+  Non-TTY tidak menulis frame apa pun.
+- Papan tugas antar-agent: satu agent hanya memegang satu tugas, dan delegasi
+  kedua ke agent yang masih sibuk ditolak dengan pesan jelas (bukan diam-diam
+  menimpa tugas lama).
+- Paritas terminal untuk `run_shell`: pada TTY, output command mengalir langsung
+  dengan prefiks `│ ` selama proses berjalan, lalu ringkasan hasil tool tetap
+  dicetak seperti biasa. Output non-TTY tidak berubah dan tetap bebas escape
+  sequence; byte di luar budget tidak pernah dialirkan.
+- Sesi interaktif berjalan di layar penuh (alternate screen) dengan baris status
+  `mode · effort · model · folder`; non-TTY tetap tanpa escape sequence.
+- `/attach` + `/detach`: lampiran semua jenis file (termasuk `mp4`, `pdf`,
+  arsip). Teks ≤ 64 KB di-inline, biner dirujuk lewat path; lampiran terpakai
+  sekali lalu dibuang.
+- `fetch_url`: browser internal dengan permission `network` (selalu `ask`),
+  HTTPS saja, anti-SSRF, HTML diubah menjadi teks.
+- `open_in_vscode`: hanya terdaftar saat sesi berjalan di terminal VS Code,
+  permission `shell`, path di luar workspace ditolak.
+- Setelah `/connect`, nama model diminta bila endpoint tidak mengembalikan
+  daftar model.
+
+### Diubah
+
+- Persetujuan penghapusan file meminta path persis diketik ulang; `yes` tidak
+  cukup dan salah ketik berarti batal.
+
 ## [1.1.3] — 2026-12-18
 
 Penerbitan pertama lewat trusted publishing (OIDC) sekaligus perbaikan `bin`.

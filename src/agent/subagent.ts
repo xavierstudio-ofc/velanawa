@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { AdapterContext, ProviderAdapter } from '../provider/types.js';
 import { runAgent } from './loop.js';
 import { parseAgentBudget } from './schema.js';
+import type { TaskBoard } from './tasks.js';
 import { ToolRegistry } from './tools.js';
 import type { ToolDefinition, ToolExecutionContext } from './types.js';
 
@@ -107,6 +108,8 @@ export interface SubagentHost {
   readonly system?: string | undefined;
   /** Registry parent; subagent hanya menerima tool yang ada di allowlist profil. */
   readonly tools?: ToolRegistry | undefined;
+  /** Papan tugas; dipakai agar sidebar bisa menampilkan hand-off yang nyata. */
+  readonly board?: TaskBoard | undefined;
 }
 
 /**
@@ -167,6 +170,17 @@ export async function runSubagent(
 
   const allowedTools = subagentProfile(parsed.data.profile);
   const objective = parsed.data.objective;
+  // Klaim sebelum kerja: dua agent tidak boleh memegang objective yang sama.
+  // Klaim gagal bukan error keras — parent tetap mendapat hasil, tetapi
+  // sidebar tidak berpura-pura ada dua penulis paralel.
+  const board = host.board;
+  const claimed = board?.claim(parsed.data.profile, objective) ?? true;
+  if (!claimed) {
+    return {
+      output: `Agent ${parsed.data.profile} masih memegang tugas lain; selesaikan atau lepas dulu sebelum delegasi ulang.`,
+      isError: true,
+    };
+  }
   // Registry terbatas: model subagent hanya melihat tool pada allowlist profil.
   const tools = restrictToolsForProfile(host.tools, parsed.data.profile);
 
@@ -182,20 +196,25 @@ export async function runSubagent(
 
   let finalText = '';
 
-  for await (const event of runAgent(objective, {
-    adapter: host.adapter,
-    adapterContext: host.adapterContext,
-    model: host.model,
-    system,
-    tools,
-    workspace: context.workspace,
-    signal: context.signal,
-    budget: limits,
-    projectInstructions: false,
-  })) {
-    if (event.type === 'text_delta') {
-      finalText += event.text;
+  try {
+    for await (const event of runAgent(objective, {
+      adapter: host.adapter,
+      adapterContext: host.adapterContext,
+      model: host.model,
+      system,
+      tools,
+      workspace: context.workspace,
+      signal: context.signal,
+      budget: limits,
+      projectInstructions: false,
+    })) {
+      if (event.type === 'text_delta') {
+        finalText += event.text;
+      }
     }
+  } finally {
+    // Lepas klaim walau run gagal/dibatalkan, supaya agent tidak terkunci mati.
+    board?.finish(parsed.data.profile);
   }
 
   const envelope = {

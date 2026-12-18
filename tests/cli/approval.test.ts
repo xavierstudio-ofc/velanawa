@@ -85,6 +85,35 @@ describe('buildApprovalPrompt', () => {
     await expect(prompt(request)).resolves.toBe(true);
   });
 
+  it('penghapusan file butuh path persis, bukan "yes"', async () => {
+    const { ctx, error } = createContext(true);
+    const deletion = buildApprovalPrompt(ctx, { readLine: () => Promise.resolve('yes') });
+
+    await expect(
+      deletion({ ...request, toolName: 'delete_file', input: { path: 'src/a.ts' } }),
+    ).resolves.toBe(false);
+    expect(error()).toContain('Hapus permanen');
+
+    const exact = buildApprovalPrompt(ctx, { readLine: () => Promise.resolve('src/a.ts') });
+    await expect(
+      exact({ ...request, toolName: 'delete_file', input: { path: 'src/a.ts' } }),
+    ).resolves.toBe(true);
+
+    const spaced = buildApprovalPrompt(ctx, { readLine: () => Promise.resolve('  src/a.ts  ') });
+    await expect(
+      spaced({ ...request, toolName: 'delete_file', input: { path: 'src/a.ts' } }),
+    ).resolves.toBe(true);
+  });
+
+  it('Enter kosong membatalkan penghapusan', async () => {
+    const { ctx } = createContext(true);
+    const prompt = buildApprovalPrompt(ctx, { readLine: () => Promise.resolve('') });
+
+    await expect(
+      prompt({ ...request, toolName: 'delete_file', input: { path: 'src/a.ts' } }),
+    ).resolves.toBe(false);
+  });
+
   it('menolak saat jawaban no, cancel, atau stream berakhir', async () => {
     const { ctx } = createContext(true);
 
