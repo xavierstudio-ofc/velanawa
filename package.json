@@ -29,6 +29,7 @@
   },
   "files": [
     "dist",
+    "LICENSE",
     "LICENSE.md",
     "THIRD_PARTY_NOTICES.md",
     "CHANGELOG.md"

@@ -40,6 +40,7 @@ const SECRET_PATTERNS = [
 
 const REQUIRED_FILES = [
   'package/package.json',
+  'package/LICENSE',
   'package/LICENSE.md',
   'package/THIRD_PARTY_NOTICES.md',
   'package/dist/cli/main.js',
