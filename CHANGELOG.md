@@ -5,6 +5,17 @@
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/); versi mengikuti
 Semantic Versioning.
 
+## [1.1.3] — 2026-12-18
+
+Penerbitan pertama lewat trusted publishing (OIDC) sekaligus perbaikan `bin`.
+
+### Diperbaiki
+
+- `bin` ditulis tanpa awalan `./`. npm 11 menormalkan entri yang diawali `./`
+  saat publish dan mencetak peringatan `"bin[velanawa]" script name ... was
+  invalid and removed`, sehingga shim `velanawa` berisiko tidak dibuat pada
+  instalasi global.
+
 ## [1.1.2] — 2026-12-18
 
 Penerbitan ke npm kini sepenuhnya lewat trusted publishing (OIDC).
