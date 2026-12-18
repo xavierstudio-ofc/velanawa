@@ -45,9 +45,28 @@ RELEASE OK: velanawa-1.1.1.tgz · sha256 <64 hex>
 
 ## Menerbitkan ke npm
 
+**Otomatis (utama).** Buat GitHub Release dari tag `v<versi>`; workflow
+`publish.yml` menjalankan quality gate lalu menerbitkan paket. Autentikasinya
+memakai **trusted publishing (OIDC)** — tanpa token dan tanpa secret.
+
+Sekali saja, di npmjs.com → halaman paket `velanawa` → **Settings** →
+**Trusted Publisher** → **GitHub Actions**:
+
+```text
+Organization : xavierstudio-ofc
+Repository   : velanawa
+Workflow     : publish.yml
+Environment  : (kosong)
+```
+
+Syaratnya npm ≥ 11.5 di runner; workflow sudah menaikkan npm sendiri. Bila versi
+di `package.json` sudah ada di registry, langkah publish dilewati dengan sukses.
+
+**Manual (bila perlu).**
+
 ```bash
-npm login          # akun pemilik paket "velanawa"
-npm publish        # dari root repo setelah build bersih
+npm login                      # akun pemilik paket "velanawa"
+npm publish --otp=<6 digit>    # OTP wajib bila akun memakai 2FA
 ```
 
 `package.json` dikonfigurasi agar yang terkirim hanya `dist`, `LICENSE`,

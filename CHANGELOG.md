@@ -16,7 +16,7 @@ Rilis publik: lisensi MIT dan publikasi otomatis ke npm.
 - `package.json` memuat `license: MIT`, `repository`, `homepage`, dan `bugs`
   sehingga halaman npm menautkan ke repo GitHub.
 - `.github/workflows/publish.yml` menerbitkan paket ke npm saat GitHub Release
-  dipublikasikan, memakai secret `NPM_TOKEN`.
+  dipublikasikan, memakai **trusted publishing (OIDC)** tanpa token.
 
 ## [1.1.0] — 2026-12-18
 

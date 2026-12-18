@@ -24,7 +24,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing butuh npm 11.5+; Node 22 masih membawa npm 10.
+      - name: Upgrade npm
+        run: npm install -g npm@latest
 
       - name: Clean install
         run: npm ci
@@ -35,16 +38,9 @@ jobs:
       - name: Release artifact
         run: npm run release
 
-      - name: Cek token dan versi
+      - name: Cek versi
         id: guard
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN belum diset - publish dilewati."
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           VERSION=$(node -p "require('./package.json').version")
           if npm view "velanawa@$VERSION" version >/dev/null 2>&1; then
             echo "velanawa@$VERSION sudah terbit - publish dilewati."
@@ -53,8 +49,7 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Tanpa token: autentikasi lewat OIDC trusted publishing.
       - name: Publish
         if: steps.guard.outputs.run == 'true'
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
