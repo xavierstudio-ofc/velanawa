@@ -1,4 +1,4 @@
-<!-- © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md -->
+<!-- © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214 · Lihat LICENSE.md -->
 
 # Packaging dan rilis Velanawa
 
@@ -11,7 +11,7 @@ Dokumen ini merinci cara membuat artifact, memasang, dan menghapus Velanawa.
 | Windows x64 (Node 26.13.1) | diuji: pack, checksum, instalasi bersih, smoke artefak |
 | Linux x64 / macOS arm64    | **belum diuji** — jangan diklaim didukung              |
 
-Artifact adalah **paket npm** (`velanawa-1.1.0.tgz`) berisi JavaScript hasil
+Artifact adalah **paket npm** (`velanawa-1.1.1.tgz`) berisi JavaScript hasil
 build (`dist/`), `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, dan `CHANGELOG.md`.
 Tidak ada binary native, sehingga pengguna memerlukan Node.js ≥ 22.
 
@@ -40,7 +40,7 @@ npm run release
 Output akhir:
 
 ```text
-RELEASE OK: velanawa-1.1.0.tgz · sha256 <64 hex>
+RELEASE OK: velanawa-1.1.1.tgz · sha256 <64 hex>
 ```
 
 ## Menerbitkan ke npm
@@ -65,7 +65,7 @@ npm install -g velanawa
 PowerShell:
 
 ```powershell
-Get-FileHash .\artifacts\velanawa-1.1.0.tgz -Algorithm SHA256
+Get-FileHash .\artifacts\velanawa-1.1.1.tgz -Algorithm SHA256
 ```
 
 POSIX:
@@ -79,14 +79,14 @@ sha256sum -c artifacts/SHA256SUMS.txt
 Dari tarball (offline, tanpa registry):
 
 ```bash
-npm install -g ./artifacts/velanawa-1.1.0.tgz
+npm install -g ./artifacts/velanawa-1.1.1.tgz
 velanawa --version
 ```
 
 Tanpa instalasi global:
 
 ```bash
-npm install ./artifacts/velanawa-1.1.0.tgz
+npm install ./artifacts/velanawa-1.1.1.tgz
 npx velanawa --version
 ```
 
@@ -120,7 +120,7 @@ Data yang tersimpan: `config.json` (tanpa secret), `mcp.json`, `sessions/*.jsonl
 dan log. API key disimpan sebagai referensi `env:NAMA` — nilai secret tetap di
 environment Anda, bukan di folder ini.
 
-## Known issues rilis 1.1.0
+## Known issues rilis 1.1.1
 
 - Hanya Windows x64 yang diuji untuk packaging; Linux/macOS belum diverifikasi.
 - Belum ada installer native (MSI/PKG/DEB) atau auto-update.
@@ -130,7 +130,7 @@ environment Anda, bukan di folder ini.
 
 ## Checklist rilis
 
-- [x] versi dan changelog benar (`1.1.0`, `CHANGELOG.md`);
+- [x] versi dan changelog benar (`1.1.1`, `CHANGELOG.md`);
 - [x] build bersih berhasil;
 - [x] unit/integration test lulus;
 - [x] artifact smoke test lulus (instalasi bersih);
@@ -143,4 +143,4 @@ environment Anda, bukan di folder ini.
 
 ---
 
-<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214</sup></sub>
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214</sup></sub>

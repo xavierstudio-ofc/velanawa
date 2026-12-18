@@ -1,4 +1,4 @@
-<!-- © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md -->
+<!-- © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214 · Lihat LICENSE.md -->
 ```text
 ██╗   ██╗███████╗██╗      █████╗ ███╗   ██╗ █████╗ ██╗    ██╗ █████╗ 
 ██║   ██║██╔════╝██║     ██╔══██╗████╗  ██║██╔══██╗██║    ██║██╔══██╗
@@ -8,7 +8,7 @@
   ╚═══╝  ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚══╝╚══╝ ╚═╝  ╚═╝
 ```
 
-<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214</sup></sub>
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214</sup></sub>
 
 <h1 align="center">Velanawa</h1>
 
@@ -320,10 +320,19 @@ velanawa mcp test demo
 
 ## Lisensi
 
-Velanawa dan identitasnya dimiliki oleh **Xavier**. Seluruh hak dilindungi;
-lihat `LICENSE.md`. Notice kepemilikan tidak boleh dihapus atau diubah.
-Lisensi dependency pihak ketiga tercatat di `THIRD_PARTY_NOTICES.md`.
+**MIT License.** Anda bebas memakai, memodifikasi, dan mendistribusikan
+Velanawa, termasuk untuk keperluan komersial, selama notice kepemilikan tetap
+utuh:
+
+```text
+© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
+```
+
+Menghapus nama **Velanawa**, nama **Xavier**, atau ID lisensi
+**VLNW-XVR-20261214** melanggar syarat lisensi. Teks lengkap ada di
+`LICENSE.md`; lisensi dependency pihak ketiga tercatat di
+`THIRD_PARTY_NOTICES.md`.
 
 ---
 
-<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md</sup></sub>
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214 · Lihat LICENSE.md</sup></sub>

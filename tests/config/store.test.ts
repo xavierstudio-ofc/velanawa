@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

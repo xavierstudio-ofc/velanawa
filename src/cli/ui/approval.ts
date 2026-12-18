@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 import { sanitizeTerminal } from '../../shared/terminal.js';
 import type { CliContext } from '../context.js';

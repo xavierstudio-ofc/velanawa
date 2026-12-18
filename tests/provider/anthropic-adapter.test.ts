@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 

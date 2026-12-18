@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 /** Protokol endpoint yang didukung pada Rilis stabil. */
 export const PROTOCOLS = ['openai-chat', 'anthropic-messages'] as const;

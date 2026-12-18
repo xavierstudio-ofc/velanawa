@@ -1,9 +1,22 @@
-<!-- © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md -->
+<!-- © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214 · Lihat LICENSE.md -->
 
 # Changelog — Velanawa
 
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/); versi mengikuti
 Semantic Versioning.
+
+## [1.1.1] — 2026-12-18
+
+Rilis publik: lisensi MIT dan publikasi otomatis ke npm.
+
+### Diubah
+
+- Lisensi menjadi **MIT**. Notice kepemilikan tetap wajib dipertahankan:
+  `© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214`.
+- `package.json` memuat `license: MIT`, `repository`, `homepage`, dan `bugs`
+  sehingga halaman npm menautkan ke repo GitHub.
+- `.github/workflows/publish.yml` menerbitkan paket ke npm saat GitHub Release
+  dipublikasikan, memakai secret `NPM_TOKEN`.
 
 ## [1.1.0] — 2026-12-18
 
@@ -64,4 +77,4 @@ Rilis publik pertama. Dapat dipasang dengan `npm install -g velanawa`.
 
 ---
 
-<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md</sup></sub>
+<sub><sup>© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214 · Lihat LICENSE.md</sup></sub>

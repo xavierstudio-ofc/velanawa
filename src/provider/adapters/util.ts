@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 import { ProviderError, describeCategory } from '../errors.js';
 import { httpStatusError, type HttpResponse } from '../http.js';

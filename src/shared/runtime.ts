@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 /** Versi Node.js minimum yang didukung (lihat `package.json` → `engines`). */
 export const MIN_NODE_MAJOR = 22;

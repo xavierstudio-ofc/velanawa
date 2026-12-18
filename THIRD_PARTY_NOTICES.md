@@ -1,4 +1,4 @@
-<!-- © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214 · Lihat LICENSE.md -->
+<!-- © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214 · Lihat LICENSE.md -->
 
 # THIRD PARTY NOTICES — Velanawa
 
@@ -38,4 +38,4 @@ Saat Fase 10 (packaging) menghasilkan artefak yang dikirim ke pengguna:
 
 1. Sertakan file ini dan `LICENSE.md` di dalam artefak.
 2. Sertakan teks lisensi lengkap setiap dependency yang ikut terdistribusi (bila ada).
-3. Jangan menghapus notice `© 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214`.
+3. Jangan menghapus notice `© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214`.

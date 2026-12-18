@@ -1,9 +1,17 @@
 {
   "name": "velanawa",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Velanawa — AI coding agent untuk terminal: baca file, jalankan perintah, tinjau diff, dan jalankan test dengan persetujuan Anda.",
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "MIT",
   "author": "Xavier",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xavierstudio-ofc/velanawa.git"
+  },
+  "homepage": "https://github.com/xavierstudio-ofc/velanawa#readme",
+  "bugs": {
+    "url": "https://github.com/xavierstudio-ofc/velanawa/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.0.0"

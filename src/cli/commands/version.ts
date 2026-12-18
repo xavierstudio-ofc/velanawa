@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 import {
   COPYRIGHT_NOTICE,
@@ -47,6 +47,6 @@ export function runVersion(context: CliContext, options: VersionOptions = {}): n
   printBanner(context);
   writeLine(context);
   writeLine(context, context.theme.bold(`${PRODUCT_NAME} ${VERSION}`));
-  writeLine(context, `${OWNER_NOTICE} · All Rights Reserved · ${LICENSE_ID}`);
+  writeLine(context, `${OWNER_NOTICE} · MIT License · ${LICENSE_ID}`);
   return 0;
 }

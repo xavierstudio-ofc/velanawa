@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -203,7 +203,7 @@ describe('velanawa --version', () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('█');
-    expect(result.stdout).toContain('Velanawa 1.1.0');
+    expect(result.stdout).toContain('Velanawa 1.1.1');
     expect(result.stdout).toContain('© Velanawa · Dibuat oleh Xavier');
     expect(result.stdout).toContain('VLNW-XVR-20261214');
     expect(result.stdout.includes('\u001b')).toBe(false);
@@ -216,7 +216,7 @@ describe('velanawa --version', () => {
 
     const payload = JSON.parse(result.stdout) as Record<string, string>;
     expect(payload.product).toBe('Velanawa');
-    expect(payload.version).toBe('1.1.0');
+    expect(payload.version).toBe('1.1.1');
     expect(payload.executable).toBe('velanawa');
     expect(payload.owner).toBe('Xavier');
     expect(payload.licenseId).toBe('VLNW-XVR-20261214');

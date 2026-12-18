@@ -1,4 +1,4 @@
-// © 2026 Velanawa · Dibuat oleh Xavier · All Rights Reserved · VLNW-XVR-20261214
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
 import { VERSION } from './version.js';
 
@@ -23,7 +23,7 @@ export const COPYRIGHT_YEAR = 2026;
  * Notice ini wajib tampil di README, `velanawa --version`, `velanawa about`,
  * dan footer dokumentasi. Dilarang dihapus, diubah, atau disamarkan.
  */
-export const COPYRIGHT_NOTICE = `© ${COPYRIGHT_YEAR} ${PRODUCT_NAME} · Dibuat oleh ${OWNER_NAME} · All Rights Reserved · ${LICENSE_ID}`;
+export const COPYRIGHT_NOTICE = `© ${COPYRIGHT_YEAR} ${PRODUCT_NAME} · Dibuat oleh ${OWNER_NAME} · MIT License · ${LICENSE_ID}`;
 
 /** Notice singkat yang wajib tampil di `--version` dan `velanawa about`. */
 export const OWNER_NOTICE = `© ${PRODUCT_NAME} · Dibuat oleh ${OWNER_NAME}`;
