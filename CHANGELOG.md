@@ -5,6 +5,18 @@
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/); versi mengikuti
 Semantic Versioning.
 
+## [1.1.2] — 2026-12-18
+
+Penerbitan ke npm kini sepenuhnya lewat trusted publishing (OIDC).
+
+### Diubah
+
+- `.github/workflows/publish.yml` tidak lagi memakai `NPM_TOKEN`. Autentikasi
+  memakai `id-token: write` milik GitHub Actions, sehingga tidak ada token
+  panjang yang perlu disimpan atau dirotasi.
+- Workflow menaikkan npm ke versi terbaru lebih dulu karena trusted publishing
+  membutuhkan npm ≥ 11.5.
+
 ## [1.1.1] — 2026-12-18
 
 Rilis publik: lisensi MIT dan publikasi otomatis ke npm.

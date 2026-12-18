@@ -1,6 +1,6 @@
 {
   "name": "velanawa",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Velanawa — AI coding agent untuk terminal: baca file, jalankan perintah, tinjau diff, dan jalankan test dengan persetujuan Anda.",
   "license": "MIT",
   "author": "Xavier",
