@@ -19,7 +19,11 @@ pub const BANNER_ART: [&str; 6] = [
 
 /// Lebar banner dalam karakter (bukan byte).
 pub fn banner_width() -> usize {
-    BANNER_ART.iter().map(|line| line.chars().count()).max().unwrap_or(0)
+    BANNER_ART
+        .iter()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0)
 }
 
 /// Baris banner sesuai lebar terminal; tanpa ANSI (pewarnaan oleh pemanggil).

@@ -27,9 +27,7 @@ use crate::mcp::manager::{McpConnectionSummary, McpManager, McpNotice};
 use crate::mcp::store::McpConfigStore;
 use crate::provider::registry::Registry;
 use crate::provider::{presets, Adapter, AdapterContext};
-use crate::skills::{
-    discover_skills, Skill, SkillDiscovery, SkillLimits, SkillSource, SkillTrust,
-};
+use crate::skills::{discover_skills, Skill, SkillDiscovery, SkillLimits, SkillSource, SkillTrust};
 use crate::terminal::sanitize;
 use crate::theme::{Color, Theme};
 use crate::tools::process::OutputSink;
@@ -52,17 +50,29 @@ pub const LOCAL_COMMANDS: [(&str, &str); 19] = [
     ("/version", "versi dan notice kepemilikan"),
     ("/config", "lokasi direktori konfigurasi/data/cache/log"),
     ("/doctor", "periksa lingkungan dan direktori lokal"),
-    ("/skill", "daftar skill; /skill use <nama>, /skill clear, /skill show <nama>"),
+    (
+        "/skill",
+        "daftar skill; /skill use <nama>, /skill clear, /skill show <nama>",
+    ),
     ("/mcp", "status server MCP yang terhubung di sesi ini"),
     ("/model", "model aktif dan daftar fallback"),
     ("/effort", "tingkat usaha: low, medium, high, max"),
     ("/mode", "mode kerja agent: build atau plan"),
-    ("/agent", "pilih agent: build, plan, lead, explorer, reviewer, editor"),
-    ("/attach", "lampirkan file (semua jenis, termasuk mp4) untuk instruksi berikutnya"),
+    (
+        "/agent",
+        "pilih agent: build, plan, lead, explorer, reviewer, editor",
+    ),
+    (
+        "/attach",
+        "lampirkan file (semua jenis, termasuk mp4) untuk instruksi berikutnya",
+    ),
     ("/detach", "hapus semua lampiran"),
     ("/sidebar", "pindah halaman sidebar: sessions atau agents"),
     ("/sessions", "daftar sesi tersimpan untuk dilanjutkan"),
-    ("/connect", "hubungkan endpoint: /connect (daftar) atau /connect <nama>"),
+    (
+        "/connect",
+        "hubungkan endpoint: /connect (daftar) atau /connect <nama>",
+    ),
     ("/clear", "bersihkan layar"),
     ("/exit", "keluar (alias: /quit)"),
     ("/quit", "keluar (alias: /exit)"),
@@ -156,7 +166,10 @@ pub fn run(
             let record = match store.get(id) {
                 Ok(Some(record)) => record,
                 Ok(None) => {
-                    crate::output::error_line(&format!("Session tidak ditemukan: {}", sanitize(id)));
+                    crate::output::error_line(&format!(
+                        "Session tidak ditemukan: {}",
+                        sanitize(id)
+                    ));
                     return 1;
                 }
                 Err(error) => {
@@ -165,10 +178,9 @@ pub fn run(
                 }
             };
             let restored = SessionLog::restore(&record);
-            crate::output::line(&theme.dim(&format!(
-                "Session dilanjutkan: {}",
-                sanitize(&restored.id)
-            )));
+            crate::output::line(
+                &theme.dim(&format!("Session dilanjutkan: {}", sanitize(&restored.id))),
+            );
             if record.corrupted > 0 {
                 crate::output::line(&theme.paint(
                     Color::Warning,
@@ -285,9 +297,7 @@ pub fn run(
     }
 
     if !interactive {
-        crate::output::line(&theme.dim(
-            "Stdin bukan TTY: perintah dibaca per baris tanpa prompt.",
-        ));
+        crate::output::line(&theme.dim("Stdin bukan TTY: perintah dibaca per baris tanpa prompt."));
     }
     crate::output::line(&theme.dim("/help untuk perintah lokal · /exit untuk keluar"));
 
@@ -300,7 +310,10 @@ pub fn run(
             drop(input);
         }
         let mut tools = state.tools.duplicate();
-        let mut manager = std::mem::replace(manager, McpManager::new(&state.workspace, Default::default()));
+        let mut manager = std::mem::replace(
+            manager,
+            McpManager::new(&state.workspace, Default::default()),
+        );
         block_on(manager.disconnect_all(&mut tools));
     }
 
@@ -509,8 +522,9 @@ fn build_tools(
     let mut registry = ToolRegistry::new();
     let mut options = RegisterOptions::new(workspace);
     options.task_board = Some(Arc::clone(board));
-    register_all_tools(&mut registry, options)
-        .map_err(|error| crate::errors::VelanawaError::new("ERR_TOOL_REGISTER_FAILED", error.message))?;
+    register_all_tools(&mut registry, options).map_err(|error| {
+        crate::errors::VelanawaError::new("ERR_TOOL_REGISTER_FAILED", error.message)
+    })?;
 
     Ok(registry)
 }
@@ -537,7 +551,11 @@ fn connect_mcp(
         }
     };
 
-    let enabled = config.servers.iter().filter(|server| server.enabled).count();
+    let enabled = config
+        .servers
+        .iter()
+        .filter(|server| server.enabled)
+        .count();
     if enabled > 0 {
         crate::output::line(&theme.dim(&format!(
             "MCP: {enabled} server enabled dihubungkan secara eksplisit (stdio, protokol 2025-06-18)..."
@@ -552,10 +570,9 @@ fn connect_mcp(
             crate::mcp::manager::NoticeLevel::Warning => Color::Warning,
             crate::mcp::manager::NoticeLevel::Info => Color::Primary,
         };
-        crate::output::error_line(&theme_copy.paint(
-            color,
-            &format!("[MCP] {}", sanitize(&notice.message)),
-        ));
+        crate::output::error_line(
+            &theme_copy.paint(color, &format!("[MCP] {}", sanitize(&notice.message))),
+        );
     };
 
     block_on(manager.connect_enabled(&mut tools, &config.servers, &mut notice));
@@ -581,17 +598,31 @@ fn print_mcp_connections(theme: &Theme, connections: &[McpConnectionSummary]) {
             sanitize(&connection.server_info.name),
             sanitize(&connection.server_info.version)
         ));
-        crate::output::line(&format!("    {} {}", theme.dim("sumber"), sanitize(&connection.source)));
+        crate::output::line(&format!(
+            "    {} {}",
+            theme.dim("sumber"),
+            sanitize(&connection.source)
+        ));
         let tools = connection
             .tools
             .iter()
-            .map(|tool| format!("{} (remote: {})", sanitize(&tool.name), sanitize(&tool.remote_name)))
+            .map(|tool| {
+                format!(
+                    "{} (remote: {})",
+                    sanitize(&tool.name),
+                    sanitize(&tool.remote_name)
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ");
         crate::output::line(&format!(
             "    {} {}",
             theme.dim("tools "),
-            if tools.is_empty() { "(tidak ada tool valid)".to_string() } else { tools }
+            if tools.is_empty() {
+                "(tidak ada tool valid)".to_string()
+            } else {
+                tools
+            }
         ));
     }
     crate::output::line(&theme.dim(
@@ -610,8 +641,8 @@ fn block_on<F: std::future::Future>(future: F) -> F::Output {
 
 /// Memuat registry dan memilih provider/model aktif.
 fn resolve_active(paths: &crate::paths::AppPaths) -> Result<ActiveModel, String> {
-    let registry = Registry::load(ConfigStore::new(&paths.config_dir))
-        .map_err(|error| error.message)?;
+    let registry =
+        Registry::load(ConfigStore::new(&paths.config_dir)).map_err(|error| error.message)?;
     let (provider_id, model_id) = match &registry.config().default_model {
         Some(model) => (model.provider_id.clone(), model.model_id.clone()),
         None => {
@@ -755,13 +786,7 @@ fn handle_line(state: &mut Session, raw_line: &str) -> Outcome {
         }
         "/about" => {
             let cwd = state.workspace.clone();
-            crate::commands::about(
-                &state.theme,
-                &state.paths,
-                &cwd,
-                false,
-                state.columns,
-            );
+            crate::commands::about(&state.theme, &state.paths, &cwd, false, state.columns);
             return Outcome::Continue;
         }
         "/version" => {
@@ -799,10 +824,11 @@ fn handle_line(state: &mut Session, raw_line: &str) -> Outcome {
     }
 
     if state.summary.error.is_some() || state.summary.default_label.is_none() {
-        crate::output::line(&state.theme.paint(
-            Color::Warning,
-            &free_instruction_notice(&state.summary),
-        ));
+        crate::output::line(
+            &state
+                .theme
+                .paint(Color::Warning, &free_instruction_notice(&state.summary)),
+        );
         return Outcome::Continue;
     }
 
@@ -819,7 +845,12 @@ fn handle_skill(state: &mut Session, line: &str) {
         SkillLimits::default(),
     );
 
-    let available: Vec<String> = state.skills.skills.iter().map(|skill| skill.name.clone()).collect();
+    let available: Vec<String> = state
+        .skills
+        .skills
+        .iter()
+        .map(|skill| skill.name.clone())
+        .collect();
     let missing: Vec<String> = state
         .selected_skills
         .iter()
@@ -827,7 +858,9 @@ fn handle_skill(state: &mut Session, line: &str) {
         .cloned()
         .collect();
     if !missing.is_empty() {
-        state.selected_skills.retain(|name| available.contains(name));
+        state
+            .selected_skills
+            .retain(|name| available.contains(name));
         crate::output::error_line(&state.theme.paint(
             Color::Warning,
             &format!(
@@ -852,7 +885,11 @@ fn handle_skill(state: &mut Session, line: &str) {
             }
 
             for skill in &state.skills.skills {
-                let marker = if state.selected_skills.contains(&skill.name) { "*" } else { " " };
+                let marker = if state.selected_skills.contains(&skill.name) {
+                    "*"
+                } else {
+                    " "
+                };
                 let version = skill
                     .version
                     .as_ref()
@@ -904,7 +941,7 @@ fn handle_skill(state: &mut Session, line: &str) {
                 return;
             };
 
-            let Some(skill) = state.skills.skills.iter().find(|skill| &&skill.name == name) else {
+            let Some(skill) = state.skills.skills.iter().find(|skill| &skill.name == name) else {
                 crate::output::error_line(&format!(
                     "Skill tidak ditemukan: {} (lihat /skill)",
                     sanitize(name)
@@ -936,7 +973,7 @@ fn handle_skill(state: &mut Session, line: &str) {
                 return;
             };
 
-            let Some(skill) = state.skills.skills.iter().find(|skill| &&skill.name == name) else {
+            let Some(skill) = state.skills.skills.iter().find(|skill| &skill.name == name) else {
                 crate::output::error_line(&format!(
                     "Skill tidak ditemukan: {} (lihat /skill)",
                     sanitize(name)
@@ -944,16 +981,32 @@ fn handle_skill(state: &mut Session, line: &str) {
                 return;
             };
 
-            crate::output::line(&state.theme.bold(&format!("Skill: {}", sanitize(&skill.name))));
-            crate::output::line(&format!("  {} {}", state.theme.dim("versi      "), skill.version.as_deref().unwrap_or("-")));
+            crate::output::line(
+                &state
+                    .theme
+                    .bold(&format!("Skill: {}", sanitize(&skill.name))),
+            );
+            crate::output::line(&format!(
+                "  {} {}",
+                state.theme.dim("versi      "),
+                skill.version.as_deref().unwrap_or("-")
+            ));
             crate::output::line(&format!(
                 "  {} {} · {}",
                 state.theme.dim("sumber     "),
                 skill.source.as_str(),
                 sanitize(&skill.path)
             ));
-            crate::output::line(&format!("  {} {}", state.theme.dim("trust      "), skill_label(skill)));
-            crate::output::line(&format!("  {} {}", state.theme.dim("deskripsi  "), sanitize(&skill.description)));
+            crate::output::line(&format!(
+                "  {} {}",
+                state.theme.dim("trust      "),
+                skill_label(skill)
+            ));
+            crate::output::line(&format!(
+                "  {} {}",
+                state.theme.dim("deskripsi  "),
+                sanitize(&skill.description)
+            ));
             crate::output::line(&format!(
                 "  {} {} {}",
                 state.theme.dim("allowed    "),
@@ -965,9 +1018,11 @@ fn handle_skill(state: &mut Session, line: &str) {
                 state.theme.dim("(metadata; bukan pemberian izin)")
             ));
             crate::output::line("");
-            crate::output::line(&state.theme.dim(
-                "Instruksi (ditambahkan berlabel ke konteks hanya bila dipilih):",
-            ));
+            crate::output::line(
+                &state
+                    .theme
+                    .dim("Instruksi (ditambahkan berlabel ke konteks hanya bila dipilih):"),
+            );
             for body_line in sanitize(&skill.body).split('\n') {
                 crate::output::line(&format!("  {body_line}"));
             }
@@ -998,7 +1053,11 @@ fn handle_effort(state: &mut Session, line: &str) {
             crate::output::line(&format!(
                 "  {marker} {}{}",
                 level.as_str(),
-                if level == state.effort { " (aktif)" } else { "" }
+                if level == state.effort {
+                    " (aktif)"
+                } else {
+                    ""
+                }
             ));
         }
         crate::output::line(&state.theme.dim("Ubah: /effort low|medium|high|max"));
@@ -1064,7 +1123,9 @@ fn handle_mode(state: &mut Session, line: &str) {
         state.theme.paint(Color::Success, "Mode"),
         mode.as_str(),
         if mode == AgentMode::Plan {
-            state.theme.dim(" (create/edit/delete/shell/git-write ditolak)")
+            state
+                .theme
+                .dim(" (create/edit/delete/shell/git-write ditolak)")
         } else {
             String::new()
         }
@@ -1121,15 +1182,18 @@ fn handle_agent(state: &mut Session, line: &str) {
         state.theme.dim(&format!(" · {}", role.description()))
     ));
     if state.mode == AgentMode::Plan {
-        crate::output::line(&state.theme.paint(
-            Color::Warning,
-            "Mode plan aktif: file tidak akan diubah.",
-        ));
+        crate::output::line(
+            &state
+                .theme
+                .paint(Color::Warning, "Mode plan aktif: file tidak akan diubah."),
+        );
     }
     if let Some(profile) = role.profile() {
-        crate::output::line(&state.theme.dim(&format!(
-            "Delegasi memakai profil subagent \"{profile}\"."
-        )));
+        crate::output::line(
+            &state
+                .theme
+                .dim(&format!("Delegasi memakai profil subagent \"{profile}\".")),
+        );
     }
 }
 
@@ -1202,7 +1266,11 @@ fn handle_sidebar(state: &mut Session, line: &str) {
     for line in lines {
         crate::output::line(&line);
     }
-    crate::output::line(&state.theme.dim("Halaman: /sidebar sessions | /sidebar agents"));
+    crate::output::line(
+        &state
+            .theme
+            .dim("Halaman: /sidebar sessions | /sidebar agents"),
+    );
 }
 
 fn handle_attach(state: &mut Session, line: &str) {
@@ -1219,13 +1287,17 @@ fn handle_attach(state: &mut Session, line: &str) {
                 crate::output::line(&format!(
                     "  {} {}",
                     sanitize(&item.name),
-                    state.theme.dim(&format!("({}, {})", item.mime, format_bytes(item.bytes)))
+                    state
+                        .theme
+                        .dim(&format!("({}, {})", item.mime, format_bytes(item.bytes)))
                 ));
             }
         }
-        crate::output::line(&state.theme.dim(
-            "Tambah: /attach <file> · Hapus: /attach clear [nama] · Semua: /attach clear",
-        ));
+        crate::output::line(
+            &state
+                .theme
+                .dim("Tambah: /attach <file> · Hapus: /attach clear [nama] · Semua: /attach clear"),
+        );
         return;
     }
 
@@ -1257,10 +1329,11 @@ fn handle_attach(state: &mut Session, line: &str) {
                 .iter()
                 .any(|item| item.path == attachment.path)
             {
-                crate::output::line(&state.theme.dim(&format!(
-                    "Sudah terlampir: {}",
-                    sanitize(&argument)
-                )));
+                crate::output::line(
+                    &state
+                        .theme
+                        .dim(&format!("Sudah terlampir: {}", sanitize(&argument))),
+                );
                 return;
             }
 
@@ -1268,9 +1341,11 @@ fn handle_attach(state: &mut Session, line: &str) {
                 "{}: {} {}",
                 state.theme.paint(Color::Success, "Lampiran"),
                 sanitize(&attachment.name),
-                state
-                    .theme
-                    .dim(&format!("{}, {}", attachment.mime, format_bytes(attachment.bytes)))
+                state.theme.dim(&format!(
+                    "{}, {}",
+                    attachment.mime,
+                    format_bytes(attachment.bytes)
+                ))
             ));
             state.attachments.push(attachment);
         }
@@ -1290,7 +1365,11 @@ fn print_sessions(state: &Session) {
         .map(|session| session.id.clone())
         .unwrap_or_default();
 
-    crate::output::line(&state.theme.bold(&format!("Sesi tersimpan ({})", entries.len())));
+    crate::output::line(
+        &state
+            .theme
+            .bold(&format!("Sesi tersimpan ({})", entries.len())),
+    );
     for entry in entries.iter().take(15) {
         let marker = if entry.id == active_id {
             state.theme.paint(Color::Success, "*")
@@ -1307,17 +1386,22 @@ fn print_sessions(state: &Session) {
         ));
     }
     if entries.len() > 15 {
-        crate::output::line(&state.theme.dim(&format!(
-            "  … {} sesi lain",
-            entries.len() - 15
-        )));
+        crate::output::line(
+            &state
+                .theme
+                .dim(&format!("  … {} sesi lain", entries.len() - 15)),
+        );
     }
     crate::output::line(&state.theme.dim("Lanjutkan: velanawa --resume <id>"));
 }
 
 fn print_active_model(state: &Session) {
     let Some(active) = &state.active else {
-        crate::output::line(&state.theme.dim("Belum ada run; model aktif belum di-resolve."));
+        crate::output::line(
+            &state
+                .theme
+                .dim("Belum ada run; model aktif belum di-resolve."),
+        );
         return;
     };
 
@@ -1369,9 +1453,11 @@ fn print_preset_list(state: &Session) {
     }
     crate::output::line("");
     crate::output::line(&state.theme.dim("Hubungkan: /connect <nama>"));
-    crate::output::line(&state.theme.dim(
-        "Endpoint lain: /connect custom <id> <protokol> <base-url> [NAMA_VARIABEL]",
-    ));
+    crate::output::line(
+        &state
+            .theme
+            .dim("Endpoint lain: /connect custom <id> <protokol> <base-url> [NAMA_VARIABEL]"),
+    );
 }
 
 /// `/connect`: mendaftarkan preset atau endpoint kustom, lalu discovery model.
@@ -1383,7 +1469,8 @@ fn handle_connect(state: &mut Session, line: &str) {
     };
 
     if target.eq_ignore_ascii_case("custom") {
-        let (Some(id), Some(protocol), Some(base_url)) = (tokens.get(2), tokens.get(3), tokens.get(4))
+        let (Some(id), Some(protocol), Some(base_url)) =
+            (tokens.get(2), tokens.get(3), tokens.get(4))
         else {
             crate::output::error_line(
                 "Pemakaian: /connect custom <id> <openai-chat|anthropic-messages> <base-url> [NAMA_VARIABEL]",
@@ -1552,14 +1639,21 @@ fn finish_connect(
 
     if env_name.is_empty() {
         crate::output::line(&state.theme.dim("  autentikasi: tidak ada (endpoint lokal)"));
-    } else if std::env::var(&env_name).unwrap_or_default().trim().is_empty() {
-        crate::output::line(&state.theme.paint(
-            Color::Warning,
-            &format!("  {env_name} belum diset."),
-        ));
-        crate::output::line(&state.theme.dim(
-            "Tempel API key lalu Enter (hanya di memory sesi ini):",
-        ));
+    } else if std::env::var(&env_name)
+        .unwrap_or_default()
+        .trim()
+        .is_empty()
+    {
+        crate::output::line(
+            &state
+                .theme
+                .paint(Color::Warning, &format!("  {env_name} belum diset.")),
+        );
+        crate::output::line(
+            &state
+                .theme
+                .dim("Tempel API key lalu Enter (hanya di memory sesi ini):"),
+        );
         let pasted = state.read_line().unwrap_or_default().trim().to_string();
         if pasted.is_empty() {
             crate::output::line(&state.theme.dim(&format!(
@@ -1568,19 +1662,29 @@ fn finish_connect(
         } else {
             // Hanya hidup di proses ini; tidak pernah ditulis ke disk.
             std::env::set_var(&env_name, pasted);
-            crate::output::line(&state.theme.dim(
-                "  key diterima untuk sesi ini (tidak ditulis ke disk).",
-            ));
+            crate::output::line(
+                &state
+                    .theme
+                    .dim("  key diterima untuk sesi ini (tidak ditulis ke disk)."),
+            );
         }
     } else {
-        crate::output::line(&state.theme.dim(&format!("  autentikasi: {env_name} (siap)")));
+        crate::output::line(
+            &state
+                .theme
+                .dim(&format!("  autentikasi: {env_name} (siap)")),
+        );
     }
 
     // Nama model hanya ditanyakan bila belum ada default (paritas Node).
     if default_model.is_none() {
         crate::output::line(&state.theme.bold("Nama model"));
         if found.is_empty() {
-            crate::output::line(&state.theme.dim("  endpoint tidak mengembalikan daftar model"));
+            crate::output::line(
+                &state
+                    .theme
+                    .dim("  endpoint tidak mengembalikan daftar model"),
+            );
         } else {
             crate::output::line(&state.theme.dim(&format!(
                 "  tersedia: {}",
@@ -1591,15 +1695,19 @@ fn finish_connect(
                     .join(", ")
             )));
         }
-        crate::output::line(&state.theme.dim(
-            "Ketik nama model lalu Enter (kosongkan untuk lewati):",
-        ));
+        crate::output::line(
+            &state
+                .theme
+                .dim("Ketik nama model lalu Enter (kosongkan untuk lewati):"),
+        );
 
         let name = state.read_line().unwrap_or_default().trim().to_string();
         if name.is_empty() {
-            crate::output::line(&state.theme.dim(
-                "Dilewati. Atur nanti: velanawa model use <provider>/<model>",
-            ));
+            crate::output::line(
+                &state
+                    .theme
+                    .dim("Dilewati. Atur nanti: velanawa model use <provider>/<model>"),
+            );
         } else {
             match registry.set_default_model(&stored.id, &name) {
                 Ok(()) => crate::output::line(&format!(
@@ -1637,10 +1745,7 @@ fn run_instruction(state: &mut Session, line: &str) {
     let instruction = if state.attachments.is_empty() {
         line.to_string()
     } else {
-        format!(
-            "{line}\n\n{}",
-            render_attachments(&state.attachments)
-        )
+        format!("{line}\n\n{}", render_attachments(&state.attachments))
     };
 
     if let Ok(mut session) = state.session.lock() {
@@ -1650,7 +1755,11 @@ fn run_instruction(state: &mut Session, line: &str) {
     // Tool MCP selalu permission `external`; default policy menolak, jadi
     // sesi ini menaikkannya menjadi `ask` agar setiap panggilan disetujui.
     let mut overrides: Vec<(ToolPermission, PolicyAction)> = Vec::new();
-    let has_mcp_tools = state.mcp.as_ref().map(McpManager::has_tools).unwrap_or(false);
+    let has_mcp_tools = state
+        .mcp
+        .as_ref()
+        .map(McpManager::has_tools)
+        .unwrap_or(false);
     if has_mcp_tools {
         overrides.push((ToolPermission::External, PolicyAction::Ask));
     }
@@ -1824,7 +1933,9 @@ fn run_instruction(state: &mut Session, line: &str) {
     working.start(state.agent.as_str(), "berpikir");
 
     let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
-    state.cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+    state
+        .cancel
+        .store(false, std::sync::atomic::Ordering::Relaxed);
 
     let mut printed = false;
     let mut stop_reason: Option<AgentStopReason> = None;
@@ -1848,17 +1959,22 @@ fn run_instruction(state: &mut Session, line: &str) {
                         printed = false;
                     }
                     if name != "subagent_run" {
-                        crate::output::error_line(&state.theme.dim(&format!(
-                            "tool: {}",
-                            sanitize(&name)
-                        )));
+                        crate::output::error_line(
+                            &state.theme.dim(&format!("tool: {}", sanitize(&name))),
+                        );
                     }
                     working.start(
                         state.agent.as_str(),
-                        if name == "subagent_run" { "mendelegasikan" } else { "bekerja" },
+                        if name == "subagent_run" {
+                            "mendelegasikan"
+                        } else {
+                            "bekerja"
+                        },
                     );
                 }
-                AgentEvent::ToolCall { name, arguments, .. } => {
+                AgentEvent::ToolCall {
+                    name, arguments, ..
+                } => {
                     if name == "subagent_run" {
                         working.stop();
                         if printed {
@@ -1866,7 +1982,9 @@ fn run_instruction(state: &mut Session, line: &str) {
                             printed = false;
                         }
                         crate::output::error_line(
-                            &state.theme.dim(&describe_dispatch(state.agent.as_str(), &arguments)),
+                            &state
+                                .theme
+                                .dim(&describe_dispatch(state.agent.as_str(), &arguments)),
                         );
                     }
                 }
@@ -1879,10 +1997,11 @@ fn run_instruction(state: &mut Session, line: &str) {
                     }
 
                     if result.ok {
-                        crate::output::error_line(&state.theme.dim(&format!(
-                            "✓ {} ({} ms)",
-                            result.name, result.duration_ms
-                        )));
+                        crate::output::error_line(
+                            &state
+                                .theme
+                                .dim(&format!("✓ {} ({} ms)", result.name, result.duration_ms)),
+                        );
                     } else {
                         crate::output::error_line(&state.theme.paint(
                             Color::Warning,
@@ -1903,8 +2022,8 @@ fn run_instruction(state: &mut Session, line: &str) {
                         }
                     }
 
-                    let is_diff_tool = ["create_file", "edit_file", "apply_patch"]
-                        .contains(&result.name.as_str());
+                    let is_diff_tool =
+                        ["create_file", "edit_file", "apply_patch"].contains(&result.name.as_str());
                     if result.ok && is_diff_tool && result.output.contains("--- ") {
                         for line in result.output.split('\n') {
                             crate::output::error_line(&sanitize(line));
@@ -1989,10 +2108,11 @@ fn run_instruction(state: &mut Session, line: &str) {
 
     match stop_reason {
         Some(AgentStopReason::Completed) => crate::output::line(&state.theme.dim("selesai")),
-        Some(reason) => crate::output::line(&state.theme.paint(
-            Color::Warning,
-            &format!("berhenti: {}", reason.as_str()),
-        )),
+        Some(reason) => crate::output::line(
+            &state
+                .theme
+                .paint(Color::Warning, &format!("berhenti: {}", reason.as_str())),
+        ),
         None => {}
     }
     if stop_reason == Some(AgentStopReason::Completed) {
@@ -2023,9 +2143,24 @@ mod tests {
     fn perintah_lokal_sama_dengan_node() {
         let names: Vec<&str> = LOCAL_COMMANDS.iter().map(|(name, _)| *name).collect();
         for expected in [
-            "/help", "/about", "/version", "/config", "/doctor", "/skill", "/mcp", "/model",
-            "/effort", "/mode", "/agent", "/attach", "/detach", "/sidebar", "/sessions",
-            "/connect", "/clear", "/exit",
+            "/help",
+            "/about",
+            "/version",
+            "/config",
+            "/doctor",
+            "/skill",
+            "/mcp",
+            "/model",
+            "/effort",
+            "/mode",
+            "/agent",
+            "/attach",
+            "/detach",
+            "/sidebar",
+            "/sessions",
+            "/connect",
+            "/clear",
+            "/exit",
         ] {
             assert!(names.contains(&expected), "{expected} hilang");
         }
@@ -2043,7 +2178,10 @@ mod tests {
 
     #[test]
     fn connect_preset_dikenal() {
-        assert_eq!(presets::find("ollama").map(|preset| preset.id), Some("ollama"));
+        assert_eq!(
+            presets::find("ollama").map(|preset| preset.id),
+            Some("ollama")
+        );
         assert!(presets::find("tidak-ada").is_none());
     }
 }

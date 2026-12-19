@@ -95,8 +95,7 @@ pub fn fit_line(line: &str, columns: usize) -> String {
 pub fn status_line(mode: &str, effort: &str, model: Option<&str>, workspace: &str) -> String {
     let folder = workspace
         .split(['\\', '/'])
-        .filter(|part| !part.is_empty())
-        .last()
+        .rfind(|part| !part.is_empty())
         .unwrap_or(workspace);
     format!(
         "{mode} · effort {effort} · {} · {folder}",

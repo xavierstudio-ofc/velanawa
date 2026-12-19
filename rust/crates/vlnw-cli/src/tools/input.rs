@@ -111,7 +111,10 @@ mod tests {
             string(&input, "a").unwrap_err().message,
             "Field \"a\" harus berupa string."
         );
-        assert_eq!(string(&input, "hilang").unwrap_err().code, "ERR_TOOL_INPUT_INVALID");
+        assert_eq!(
+            string(&input, "hilang").unwrap_err().code,
+            "ERR_TOOL_INPUT_INVALID"
+        );
     }
 
     #[test]

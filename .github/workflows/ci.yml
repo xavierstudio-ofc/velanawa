@@ -14,85 +14,36 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  quality:
-    name: Quality gate (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ['22', '24']
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-
-      - name: Clean install
-        run: npm ci
-
-      - name: Formatter
-        run: npm run format:check
-
-      - name: Linter
-        run: npm run lint
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Build
-        run: npm run build
-
-      - name: Unit and CLI tests
-        run: npm run test
-
-      - name: Smoke test artefak
-        run: npm run smoke
-
   rust:
-    name: Rust (test + parity)
+    name: Rust (test + clippy)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
 
-      - name: Clean install
-        run: npm ci
+      - name: Format
+        run: cargo fmt --manifest-path rust/Cargo.toml --check
 
-      - name: Build Node (pembanding parity)
-        run: npm run build
+      - name: Clippy
+        run: cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 
-      - name: Rust unit tests
+      - name: Unit tests
         run: cargo test --manifest-path rust/Cargo.toml
-
-      - name: Build binary
-        run: cargo build --release --manifest-path rust/Cargo.toml
-
-      - name: Parity Rust vs Node
-        run: npm run parity
 
   release:
     name: Rilis (pack + checksum + lisensi + secret scan + instalasi bersih)
     runs-on: ubuntu-latest
-    needs: [quality, rust]
+    needs: [rust]
     steps:
       - name: Checkout
         uses: actions/checkout@v4

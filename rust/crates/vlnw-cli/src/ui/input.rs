@@ -37,7 +37,12 @@ pub struct Input {
 }
 
 impl Input {
-    pub fn new(tty: bool, columns: usize, color: bool, commands: Vec<(&'static str, &'static str)>) -> Self {
+    pub fn new(
+        tty: bool,
+        columns: usize,
+        color: bool,
+        commands: Vec<(&'static str, &'static str)>,
+    ) -> Self {
         let raw = tty && enable_raw_mode().is_ok();
         Self {
             tty,

@@ -222,8 +222,16 @@ fn build_hunks(ops: &[Op], context_lines: usize) -> Vec<String> {
         let slice = &ops[start..end];
         let removed = count_type(slice, OpType::Delete);
         let added = count_type(slice, OpType::Insert);
-        let old_start = if removed == 0 { old_before[start] } else { old_before[start] + 1 };
-        let new_start = if added == 0 { new_before[start] } else { new_before[start] + 1 };
+        let old_start = if removed == 0 {
+            old_before[start]
+        } else {
+            old_before[start] + 1
+        };
+        let new_start = if added == 0 {
+            new_before[start]
+        } else {
+            new_before[start] + 1
+        };
         let old_total = count_type(slice, OpType::Equal) + removed;
         let new_total = count_type(slice, OpType::Equal) + added;
 
@@ -247,7 +255,12 @@ fn build_hunks(ops: &[Op], context_lines: usize) -> Vec<String> {
 }
 
 /// Membuat unified diff `a/<label>` → `b/<label>`.
-pub fn create_unified_diff(old_text: &str, new_text: &str, label: &str, options: &DiffOptions) -> DiffResult {
+pub fn create_unified_diff(
+    old_text: &str,
+    new_text: &str,
+    label: &str,
+    options: &DiffOptions,
+) -> DiffResult {
     if old_text == new_text {
         return DiffResult {
             text: String::new(),
@@ -302,7 +315,10 @@ pub fn create_unified_diff(old_text: &str, new_text: &str, label: &str, options:
 
     let mut lines: Vec<String> = Vec::new();
     if simplified {
-        lines.push("# Diff disederhanakan: perubahan terlalu besar untuk dibandingkan presisi.".to_string());
+        lines.push(
+            "# Diff disederhanakan: perubahan terlalu besar untuk dibandingkan presisi."
+                .to_string(),
+        );
     }
     lines.push(format!("--- {old_header}"));
     lines.push(format!("+++ b/{label}"));

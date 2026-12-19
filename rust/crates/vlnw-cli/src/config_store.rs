@@ -99,7 +99,9 @@ impl ConfigStore {
             )
         })?;
 
-        let temporary = self.file_path.with_extension(format!("tmp-{}", std::process::id()));
+        let temporary = self
+            .file_path
+            .with_extension(format!("tmp-{}", std::process::id()));
         let mut contents = serde_json::to_string_pretty(config).map_err(|error| {
             VelanawaError::new(
                 "ERR_CONFIG_WRITE_FAILED",
@@ -109,15 +111,15 @@ impl ConfigStore {
         contents.push('\n');
 
         let write = |path: &Path| fs::write(path, &contents);
-        write(&temporary).and_then(|()| fs::rename(&temporary, &self.file_path)).map_err(
-            |error| {
+        write(&temporary)
+            .and_then(|()| fs::rename(&temporary, &self.file_path))
+            .map_err(|error| {
                 let _ = fs::remove_file(&temporary);
                 VelanawaError::new(
                     "ERR_CONFIG_WRITE_FAILED",
                     format!("Konfigurasi gagal disimpan: {error}"),
                 )
-            },
-        )?;
+            })?;
 
         // Hanya pemilik yang boleh membaca; secret tetap di env, ini pertahanan tambahan.
         #[cfg(unix)]
@@ -220,7 +222,10 @@ mod tests {
         let error = store.load().unwrap_err();
         assert_eq!(error.code, "ERR_CONFIG_MALFORMED");
         // File asli tidak boleh disentuh.
-        assert_eq!(fs::read_to_string(&store.file_path).unwrap(), "{ bukan json");
+        assert_eq!(
+            fs::read_to_string(&store.file_path).unwrap(),
+            "{ bukan json"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -236,7 +241,12 @@ mod tests {
         let backups: Vec<_> = fs::read_dir(&dir)
             .unwrap()
             .filter_map(|entry| entry.ok())
-            .filter(|entry| entry.file_name().to_string_lossy().contains(CONFIG_BACKUP_SUFFIX))
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .contains(CONFIG_BACKUP_SUFFIX)
+            })
             .collect();
         assert_eq!(backups.len(), 1, "harus ada tepat satu backup");
         let _ = fs::remove_dir_all(&dir);

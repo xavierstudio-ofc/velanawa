@@ -18,11 +18,9 @@ use crate::provider::http::{
 };
 use crate::provider::redact::Redactor;
 use crate::provider::sse::{self, Pending, SseEvent, Utf8Stream};
-use crate::provider::{
-    parse_arguments, Event, Request, Role, StopReason, ToolSpec,
-};
 use crate::provider::url_policy::join_endpoint;
 use crate::provider::AdapterContext;
+use crate::provider::{parse_arguments, Event, Request, Role, StopReason, ToolSpec};
 
 pub const DEFAULT_ANTHROPIC_VERSION: &str = "2023-06-01";
 const DEFAULT_MAX_TOKENS: u64 = 1024;
@@ -68,7 +66,8 @@ pub fn build_messages(request: &Request) -> Vec<Value> {
 
                 if merge_tool_result {
                     if let Some(last) = messages.last_mut() {
-                        if let Some(content) = last.get_mut("content").and_then(Value::as_array_mut) {
+                        if let Some(content) = last.get_mut("content").and_then(Value::as_array_mut)
+                        {
                             content.push(block);
                             continue;
                         }
@@ -195,9 +194,7 @@ fn tool_call_end_events(id: &str, name: &str, arguments: &str) -> Vec<Event> {
     if parsed.is_none() {
         events.push(Event::ProviderError {
             category: Category::MalformedToolCall,
-            message: format!(
-                "Argumen tool {name} bukan JSON valid dan tidak boleh dijalankan."
-            ),
+            message: format!("Argumen tool {name} bukan JSON valid dan tidak boleh dijalankan."),
             retryable: false,
         });
     }
@@ -206,7 +203,9 @@ fn tool_call_end_events(id: &str, name: &str, arguments: &str) -> Vec<Event> {
 }
 
 fn anthropic_error(kind: Option<&str>, message: Option<&str>) -> ProviderError {
-    let detail = message.map(|value| format!(": {value}")).unwrap_or_default();
+    let detail = message
+        .map(|value| format!(": {value}"))
+        .unwrap_or_default();
 
     match kind {
         Some("authentication_error") => ProviderError::new(
@@ -280,8 +279,8 @@ fn stream_single(
     request: &Request,
     on_event: &mut dyn FnMut(Event),
 ) -> Result<(), ProviderError> {
-    let payload: Value =
-        serde_json::from_str(text).map_err(|error| malformed("anthropic messages", &error.to_string()))?;
+    let payload: Value = serde_json::from_str(text)
+        .map_err(|error| malformed("anthropic messages", &error.to_string()))?;
     let Some(payload) = payload.as_object() else {
         return Err(ProviderError::new(
             Category::MalformedResponse,
@@ -296,7 +295,9 @@ fn stream_single(
     });
 
     for raw in as_array(payload.get("content")) {
-        let Some(block) = raw.as_object() else { continue };
+        let Some(block) = raw.as_object() else {
+            continue;
+        };
 
         match as_str(block.get("type")) {
             Some("text") => {
@@ -378,7 +379,10 @@ async fn stream_sse(
         }
 
         for sse_event in events {
-            let label = sse_event.event.clone().unwrap_or_else(|| "event".to_string());
+            let label = sse_event
+                .event
+                .clone()
+                .unwrap_or_else(|| "event".to_string());
             let Ok(payload) = serde_json::from_str::<Value>(&sse_event.data) else {
                 continue;
             };
@@ -398,7 +402,9 @@ async fn stream_sse(
                             model: model.to_string(),
                         });
                     }
-                    if let Some(event) = usage_event(message.and_then(|message| message.get("usage"))) {
+                    if let Some(event) =
+                        usage_event(message.and_then(|message| message.get("usage")))
+                    {
                         on_event(event);
                     }
                 }
@@ -448,8 +454,8 @@ async fn stream_sse(
                             });
                         }
                     } else if delta_type == Some("input_json_delta") {
-                        let partial = as_str(delta.and_then(|delta| delta.get("partial_json")))
-                            .unwrap_or("");
+                        let partial =
+                            as_str(delta.and_then(|delta| delta.get("partial_json"))).unwrap_or("");
                         if partial.is_empty() {
                             continue;
                         }
@@ -537,15 +543,19 @@ pub async fn list_models(
 
     let response = ensure_ok(response, &redactor).await?;
     let text = read_limited_text(response, DEFAULT_MAX_BYTES).await?;
-    let payload: Value =
-        serde_json::from_str(&text).map_err(|error| malformed("anthropic models", &error.to_string()))?;
+    let payload: Value = serde_json::from_str(&text)
+        .map_err(|error| malformed("anthropic models", &error.to_string()))?;
 
     let data = as_array(payload.as_object().and_then(|payload| payload.get("data")));
     let mut models = Vec::new();
 
     for entry in data {
-        let Some(entry) = entry.as_object() else { continue };
-        let Some(id) = as_str(entry.get("id")) else { continue };
+        let Some(entry) = entry.as_object() else {
+            continue;
+        };
+        let Some(id) = as_str(entry.get("id")) else {
+            continue;
+        };
         if id.is_empty() {
             continue;
         }
@@ -740,8 +750,20 @@ mod tests {
         assert!(matches!(events[0], Event::MessageStart { .. }));
         assert!(matches!(&events[1], Event::TextDelta { text } if text == "halo"));
         assert!(matches!(&events[2], Event::ToolCallStart { name, .. } if name == "read_file"));
-        assert!(matches!(&events[3], Event::ToolCallEnd { parsed_arguments: Some(_), .. }));
-        assert!(matches!(&events[4], Event::Usage { input_tokens: Some(3), output_tokens: Some(4) }));
+        assert!(matches!(
+            &events[3],
+            Event::ToolCallEnd {
+                parsed_arguments: Some(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &events[4],
+            Event::Usage {
+                input_tokens: Some(3),
+                output_tokens: Some(4)
+            }
+        ));
         assert!(matches!(
             events[5],
             Event::MessageEnd {

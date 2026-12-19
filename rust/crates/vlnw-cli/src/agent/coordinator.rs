@@ -270,8 +270,8 @@ fn failure(
 mod tests {
     use super::*;
     use crate::agent::effort::PLAN_MODE_POLICY;
-    use crate::agent::types::ToolPermission;
     use crate::agent::tools::{ToolDefinition, ToolOutcome};
+    use crate::agent::types::ToolPermission;
     use serde_json::json;
 
     fn registry(name: &str) -> ToolRegistry {
@@ -296,12 +296,7 @@ mod tests {
     }
 
     fn coordinator(tools: ToolRegistry, policy: PolicyEngine) -> ToolCoordinator {
-        ToolCoordinator::new(
-            tools,
-            policy,
-            AgentBudget::default(),
-            std::env::temp_dir(),
-        )
+        ToolCoordinator::new(tools, policy, AgentBudget::default(), std::env::temp_dir())
     }
 
     #[tokio::test]
@@ -312,7 +307,10 @@ mod tests {
             .await;
 
         assert!(!result.ok);
-        assert_eq!(result.error.unwrap().code, ToolFailureCode::MalformedArguments);
+        assert_eq!(
+            result.error.unwrap().code,
+            ToolFailureCode::MalformedArguments
+        );
     }
 
     #[tokio::test]
@@ -457,16 +455,14 @@ mod tests {
             ))
             .unwrap();
 
-        let mut budget = AgentBudget::default();
-        budget.tool_output_bytes = 8;
-        let result = ToolCoordinator::new(
-            tools,
-            PolicyEngine::default(),
-            budget,
-            std::env::temp_dir(),
-        )
-        .execute("c1", "baca", "{}", &mut rx)
-        .await;
+        let budget = AgentBudget {
+            tool_output_bytes: 8,
+            ..AgentBudget::default()
+        };
+        let result =
+            ToolCoordinator::new(tools, PolicyEngine::default(), budget, std::env::temp_dir())
+                .execute("c1", "baca", "{}", &mut rx)
+                .await;
 
         assert!(result.ok);
         assert!(result.truncated);

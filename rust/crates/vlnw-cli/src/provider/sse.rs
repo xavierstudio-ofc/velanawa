@@ -171,7 +171,13 @@ mod tests {
         let mut events = Vec::new();
 
         for chunk in chunks {
-            feed(&mut pending, &mut buffer, &mut decoder, chunk.as_bytes(), &mut events);
+            feed(
+                &mut pending,
+                &mut buffer,
+                &mut decoder,
+                chunk.as_bytes(),
+                &mut events,
+            );
         }
 
         finish(&mut pending, &mut buffer, &mut decoder, &mut events);
@@ -239,8 +245,20 @@ mod tests {
         let mut decoder = Utf8Stream::default();
         let mut events = Vec::new();
 
-        feed(&mut pending, &mut buffer, &mut decoder, b"data: \xC3", &mut events);
-        feed(&mut pending, &mut buffer, &mut decoder, b"\xA9\n\n", &mut events);
+        feed(
+            &mut pending,
+            &mut buffer,
+            &mut decoder,
+            b"data: \xC3",
+            &mut events,
+        );
+        feed(
+            &mut pending,
+            &mut buffer,
+            &mut decoder,
+            b"\xA9\n\n",
+            &mut events,
+        );
 
         assert_eq!(events[0].data, "é");
     }

@@ -184,9 +184,12 @@ fn valid_provider_id(id: &str) -> bool {
     }
 
     id.len() <= 64
-        && id
-            .chars()
-            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_' || character == '-')
+        && id.chars().all(|character| {
+            character.is_ascii_lowercase()
+                || character.is_ascii_digit()
+                || character == '_'
+                || character == '-'
+        })
 }
 
 fn valid_env_name(name: &str) -> bool {
@@ -205,7 +208,20 @@ fn valid_header_name(name: &str) -> bool {
             character.is_ascii_alphanumeric()
                 || matches!(
                     character,
-                    '!' | '#' | '$' | '%' | '&' | '\'' | '*' | '+' | '-' | '.' | '^' | '_' | '`' | '|' | '~'
+                    '!' | '#'
+                        | '$'
+                        | '%'
+                        | '&'
+                        | '\''
+                        | '*'
+                        | '+'
+                        | '-'
+                        | '.'
+                        | '^'
+                        | '_'
+                        | '`'
+                        | '|'
+                        | '~'
                 )
         })
 }
@@ -230,7 +246,10 @@ fn validate_provider(base: &str, provider: &ProviderConfig) -> Vec<String> {
     if provider.name.is_empty() || provider.name.chars().count() > 120 {
         issues.push(issue(&field("name"), "nama provider wajib 1-120 karakter"));
     } else if contains_control(&provider.name) {
-        issues.push(issue(&field("name"), "nama provider mengandung karakter kontrol"));
+        issues.push(issue(
+            &field("name"),
+            "nama provider mengandung karakter kontrol",
+        ));
     }
 
     if provider.base_url.is_empty() || provider.base_url.len() > 2048 {
@@ -290,9 +309,15 @@ fn validate_provider(base: &str, provider: &ProviderConfig) -> Vec<String> {
     for (model_index, model) in provider.models.iter().enumerate() {
         let model_base = field(&format!("models.{model_index}"));
         if model.id.is_empty() || model.id.chars().count() > 200 {
-            issues.push(issue(&format!("{model_base}.id"), "model id wajib 1-200 karakter"));
+            issues.push(issue(
+                &format!("{model_base}.id"),
+                "model id wajib 1-200 karakter",
+            ));
         } else if contains_control(&model.id) {
-            issues.push(issue(&format!("{model_base}.id"), "model id mengandung karakter kontrol"));
+            issues.push(issue(
+                &format!("{model_base}.id"),
+                "model id mengandung karakter kontrol",
+            ));
         }
     }
 
@@ -321,7 +346,10 @@ pub fn validate(config: &AppConfig) -> Vec<String> {
     for (index, provider) in config.providers.iter().enumerate() {
         issues.extend(validate_provider(&format!("providers.{index}"), provider));
 
-        if config.providers[..index].iter().any(|other| other.id == provider.id) {
+        if config.providers[..index]
+            .iter()
+            .any(|other| other.id == provider.id)
+        {
             issues.push(issue(
                 &format!("providers.{index}.id"),
                 format!("id provider duplikat: {}", provider.id),
@@ -329,7 +357,10 @@ pub fn validate(config: &AppConfig) -> Vec<String> {
         }
 
         for (model_index, model) in provider.models.iter().enumerate() {
-            if provider.models[..model_index].iter().any(|other| other.id == model.id) {
+            if provider.models[..model_index]
+                .iter()
+                .any(|other| other.id == model.id)
+            {
                 issues.push(issue(
                     &format!("providers.{index}.models.{model_index}.id"),
                     format!("model duplikat pada provider {}: {}", provider.id, model.id),
@@ -339,10 +370,17 @@ pub fn validate(config: &AppConfig) -> Vec<String> {
     }
 
     if let Some(default_model) = &config.default_model {
-        if !config.providers.iter().any(|provider| provider.id == default_model.provider_id) {
+        if !config
+            .providers
+            .iter()
+            .any(|provider| provider.id == default_model.provider_id)
+        {
             issues.push(issue(
                 "defaultModel.providerId",
-                format!("defaultModel menunjuk provider yang tidak ada: {}", default_model.provider_id),
+                format!(
+                    "defaultModel menunjuk provider yang tidak ada: {}",
+                    default_model.provider_id
+                ),
             ));
         }
     }
@@ -355,7 +393,10 @@ pub fn validate(config: &AppConfig) -> Vec<String> {
         else {
             issues.push(issue(
                 &format!("routing.fallback.{index}.providerId"),
-                format!("fallback menunjuk provider yang tidak ada: {}", entry.provider_id),
+                format!(
+                    "fallback menunjuk provider yang tidak ada: {}",
+                    entry.provider_id
+                ),
             ));
             continue;
         };
@@ -367,17 +408,25 @@ pub fn validate(config: &AppConfig) -> Vec<String> {
             ));
         }
 
-        if !provider.models.iter().any(|model| model.id == entry.model_id) {
+        if !provider
+            .models
+            .iter()
+            .any(|model| model.id == entry.model_id)
+        {
             issues.push(issue(
                 &format!("routing.fallback.{index}.modelId"),
-                format!("model tidak dikenal pada provider {}: {}", entry.provider_id, entry.model_id),
+                format!(
+                    "model tidak dikenal pada provider {}: {}",
+                    entry.provider_id, entry.model_id
+                ),
             ));
         }
 
         let key = format!("{}/{}", entry.provider_id, entry.model_id);
-        if config.routing.fallback[..index].iter().any(|other| {
-            format!("{}/{}", other.provider_id, other.model_id) == key
-        }) {
+        if config.routing.fallback[..index]
+            .iter()
+            .any(|other| format!("{}/{}", other.provider_id, other.model_id) == key)
+        {
             issues.push(issue(
                 &format!("routing.fallback.{index}"),
                 format!("fallback duplikat: {key}"),
@@ -451,7 +500,9 @@ mod tests {
 
         provider.headers.insert("Authorization".into(), "x".into());
         let issues = validate_provider_config(&provider);
-        assert!(issues.iter().any(|issue| issue.starts_with("headers.Authorization: ")));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.starts_with("headers.Authorization: ")));
     }
 
     #[test]
@@ -495,7 +546,9 @@ mod tests {
             ..AppConfig::default()
         };
         let issues = validate(&config);
-        assert!(issues.iter().any(|issue| issue.contains("tidak boleh diatur")));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.contains("tidak boleh diatur")));
     }
 
     #[test]
@@ -524,6 +577,8 @@ mod tests {
             ..AppConfig::default()
         };
         let issues = validate(&config);
-        assert!(issues.iter().any(|issue| issue.contains("model tidak dikenal")));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.contains("model tidak dikenal")));
     }
 }

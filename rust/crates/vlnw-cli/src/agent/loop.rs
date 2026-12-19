@@ -21,8 +21,8 @@ use crate::agent::context::{
 };
 use crate::agent::coordinator::ToolCoordinator;
 use crate::agent::policy::PolicyEngine;
-use crate::agent::session::{SessionEvent, SessionLog};
 use crate::agent::retry::{backoff_delay, delay, should_retry};
+use crate::agent::session::{SessionEvent, SessionLog};
 use crate::agent::tools::ToolRegistry;
 use crate::agent::types::{
     AgentBudget, AgentEvent, AgentStopReason, NoticeLevel, ProviderFailure, ToolResult,
@@ -518,14 +518,13 @@ async fn run_agent_inner(
                         )),
                     });
 
-                    if error.category == Category::RateLimited {
-                        if delay(options.rate_limit_cooldown_ms, cancelled)
+                    if error.category == Category::RateLimited
+                        && delay(options.rate_limit_cooldown_ms, cancelled)
                             .await
                             .is_none()
-                        {
-                            stop_now = true;
-                            break;
-                        }
+                    {
+                        stop_now = true;
+                        break;
                     }
 
                     retry_attempt = 0;
@@ -652,7 +651,10 @@ async fn run_agent_inner(
                 id: result.call_id.clone(),
                 name: result.name.clone(),
                 ok: result.ok,
-                code: result.error.as_ref().map(|error| error.code.as_str().to_string()),
+                code: result
+                    .error
+                    .as_ref()
+                    .map(|error| error.code.as_str().to_string()),
                 duration_ms: result.duration_ms,
                 output_bytes: result.output.len() as u64,
                 seq: 0,
@@ -717,8 +719,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use super::*;
-    use crate::agent::types::{AgentEvent, ToolFailureCode, ToolPermission};
     use crate::agent::tools::{ToolDefinition, ToolOutcome};
+    use crate::agent::types::{AgentEvent, ToolFailureCode, ToolPermission};
     use serde_json::json;
 
     /// Satu respons terprogram: event lalu hasil (Ok atau error).
@@ -731,9 +733,7 @@ mod tests {
     fn text(value: &str) -> Script {
         Script {
             events: vec![
-                Event::TextDelta {
-                    text: value.into(),
-                },
+                Event::TextDelta { text: value.into() },
                 Event::MessageEnd {
                     stop_reason: StopReason::Stop,
                 },
@@ -782,9 +782,7 @@ mod tests {
                 }
 
                 match script.error {
-                    Some((category, message)) => {
-                        Err(ProviderError::new(category, message))
-                    }
+                    Some((category, message)) => Err(ProviderError::new(category, message)),
                     None => Ok(()),
                 }
             })
@@ -933,22 +931,20 @@ mod tests {
 
     #[test]
     fn melebihi_batas_tool_per_turn() {
-        let mut options = options(vec![
-            Script {
-                events: (0..3)
-                    .map(|index| Event::ToolCallEnd {
-                        id: format!("c{index}"),
-                        name: "baca_file".into(),
-                        arguments: format!(r#"{{"path":"{index}.txt"}}"#),
-                        parsed_arguments: None,
-                    })
-                    .chain(std::iter::once(Event::MessageEnd {
-                        stop_reason: StopReason::ToolCalls,
-                    }))
-                    .collect(),
-                error: None,
-            },
-        ]);
+        let mut options = options(vec![Script {
+            events: (0..3)
+                .map(|index| Event::ToolCallEnd {
+                    id: format!("c{index}"),
+                    name: "baca_file".into(),
+                    arguments: format!(r#"{{"path":"{index}.txt"}}"#),
+                    parsed_arguments: None,
+                })
+                .chain(std::iter::once(Event::MessageEnd {
+                    stop_reason: StopReason::ToolCalls,
+                }))
+                .collect(),
+            error: None,
+        }]);
         options.tools = registry();
         options.budget.max_tool_calls_per_turn = 2;
 
@@ -1031,11 +1027,7 @@ mod tests {
     #[test]
     fn budget_iterasi_habis() {
         let call = tool_call("c1", "baca_file", r#"{"path":"a.txt"}"#);
-        let mut options = options(vec![
-            call.clone(),
-            call.clone(),
-            call,
-        ]);
+        let mut options = options(vec![call.clone(), call.clone(), call]);
         options.tools = registry();
         options.budget.max_iterations = 2;
         options.budget.max_identical_tool_calls = 99;
@@ -1052,14 +1044,20 @@ mod tests {
             .enable_all()
             .build()
             .unwrap()
-            .block_on(run_agent("x", options(vec![text("tidak")]), &mut rx, &mut |event| {
-                events.push(event)
-            }))
+            .block_on(run_agent(
+                "x",
+                options(vec![text("tidak")]),
+                &mut rx,
+                &mut |event| events.push(event),
+            ))
             .unwrap();
 
         assert!(events.iter().any(|event| matches!(
             event,
-            AgentEvent::Completed { stop_reason: AgentStopReason::Cancelled, .. }
+            AgentEvent::Completed {
+                stop_reason: AgentStopReason::Cancelled,
+                ..
+            }
         )));
         drop(tx);
     }
@@ -1093,7 +1091,10 @@ mod tests {
         );
         // Ringkasan konteks sudah diperbarui tanpa menunggu pemanggil.
         assert!(guard.meta().summary.is_some());
-        assert_eq!(guard.meta().compacted_through, Some(guard.events().len() as u64));
+        assert_eq!(
+            guard.meta().compacted_through,
+            Some(guard.events().len() as u64)
+        );
     }
 
     #[test]

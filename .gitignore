@@ -1,9 +1,6 @@
 # Dependency dan artefak build
 node_modules/
-dist/
-coverage/
 artifacts/
-*.tsbuildinfo
 
 # Secret lokal — tidak boleh masuk source control
 .env

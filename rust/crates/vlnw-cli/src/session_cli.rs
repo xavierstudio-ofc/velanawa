@@ -58,11 +58,20 @@ pub fn run_list(theme: &Theme, paths: &AppPaths, json_output: bool) -> i32 {
         output::line(&format!(
             "  {}  {}",
             sanitize(&entry.id),
-            theme.dim(&format!("{} event · {}", entry.event_count, entry.created_at))
+            theme.dim(&format!(
+                "{} event · {}",
+                entry.event_count, entry.created_at
+            ))
         ));
-        output::line(&format!("    {}", theme.dim(&sanitize(&describe(&entry.meta)))));
+        output::line(&format!(
+            "    {}",
+            theme.dim(&sanitize(&describe(&entry.meta)))
+        ));
         if let Some(summary) = &entry.meta.summary {
-            output::line(&format!("    ringkasan: {}", sanitize(&one_line(summary, 100))));
+            output::line(&format!(
+                "    ringkasan: {}",
+                sanitize(&one_line(summary, 100))
+            ));
         }
     }
 
@@ -91,7 +100,11 @@ pub fn run_show(theme: &Theme, paths: &AppPaths, id: &str, json_output: bool) ->
     output::line(&theme.bold(&format!("Session {}", sanitize(&record.id))));
     output::line(&format!("{} {}", theme.dim("Dibuat "), record.created_at));
     if let Some(meta) = &record.meta {
-        output::line(&format!("{} {}", theme.dim("Model  "), sanitize(&describe(meta))));
+        output::line(&format!(
+            "{} {}",
+            theme.dim("Model  "),
+            sanitize(&describe(meta))
+        ));
         if let Some(summary) = &meta.summary {
             output::line(&format!(
                 "{} {}",
@@ -102,12 +115,10 @@ pub fn run_show(theme: &Theme, paths: &AppPaths, id: &str, json_output: bool) ->
     }
 
     if record.corrupted > 0 {
-        output::line(
-            &theme.paint(
-                crate::theme::Color::Warning,
-                &format!("{} baris rusak dilewati", record.corrupted),
-            ),
-        );
+        output::line(&theme.paint(
+            crate::theme::Color::Warning,
+            &format!("{} baris rusak dilewati", record.corrupted),
+        ));
     }
 
     output::line("");

@@ -35,10 +35,7 @@ mod tests {
 
     #[test]
     fn tanpa_usage_dinyatakan_jujur() {
-        assert_eq!(
-            format_usage(None),
-            "usage tidak dilaporkan provider"
-        );
+        assert_eq!(format_usage(None), "usage tidak dilaporkan provider");
     }
 
     #[test]
@@ -47,6 +44,9 @@ mod tests {
             input_tokens: Some(10),
             output_tokens: None,
         };
-        assert_eq!(format_usage(Some(usage)), "usage 10 masuk / ? keluar (dari provider)");
+        assert_eq!(
+            format_usage(Some(usage)),
+            "usage 10 masuk / ? keluar (dari provider)"
+        );
     }
 }

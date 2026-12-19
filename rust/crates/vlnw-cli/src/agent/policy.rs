@@ -5,9 +5,7 @@
 //! Paritas dengan `src/agent/policy.ts`. `ask` dan `deny` adalah nilai aman:
 //! tanpa approval handler, coordinator memperlakukan `ask` sebagai penolakan.
 
-use crate::agent::types::{
-    action_reason, PolicyAction, PolicyDecision, ToolPermission,
-};
+use crate::agent::types::{action_reason, PolicyAction, PolicyDecision, ToolPermission};
 
 /// Kebijakan default dari `kebijakan keamanan`.
 const DEFAULT_POLICY: [(ToolPermission, PolicyAction); 10] = [
@@ -81,11 +79,26 @@ mod tests {
     #[test]
     fn default_sesuai_kebijakan_keamanan() {
         let engine = PolicyEngine::default();
-        assert_eq!(engine.action_for(ToolPermission::Read), Some(PolicyAction::Allow));
-        assert_eq!(engine.action_for(ToolPermission::Delete), Some(PolicyAction::Ask));
-        assert_eq!(engine.action_for(ToolPermission::Shell), Some(PolicyAction::Ask));
-        assert_eq!(engine.action_for(ToolPermission::External), Some(PolicyAction::Deny));
-        assert_eq!(engine.action_for(ToolPermission::Secret), Some(PolicyAction::Deny));
+        assert_eq!(
+            engine.action_for(ToolPermission::Read),
+            Some(PolicyAction::Allow)
+        );
+        assert_eq!(
+            engine.action_for(ToolPermission::Delete),
+            Some(PolicyAction::Ask)
+        );
+        assert_eq!(
+            engine.action_for(ToolPermission::Shell),
+            Some(PolicyAction::Ask)
+        );
+        assert_eq!(
+            engine.action_for(ToolPermission::External),
+            Some(PolicyAction::Deny)
+        );
+        assert_eq!(
+            engine.action_for(ToolPermission::Secret),
+            Some(PolicyAction::Deny)
+        );
     }
 
     #[test]
@@ -107,8 +120,7 @@ mod tests {
 
     #[test]
     fn override_plan_mode_menolak_mutasi() {
-        let engine =
-            PolicyEngine::with_overrides(&crate::agent::effort::PLAN_MODE_POLICY);
+        let engine = PolicyEngine::with_overrides(&crate::agent::effort::PLAN_MODE_POLICY);
         assert_eq!(
             engine.evaluate(ToolPermission::Delete).action,
             PolicyAction::Deny

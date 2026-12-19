@@ -181,9 +181,12 @@ fn clean_text(value: &str, max_chars: usize) -> String {
 fn valid_task_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 32
-        && id
-            .chars()
-            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_' || character == '-')
+        && id.chars().all(|character| {
+            character.is_ascii_lowercase()
+                || character.is_ascii_digit()
+                || character == '_'
+                || character == '-'
+        })
 }
 
 #[derive(Debug, Default)]
@@ -246,14 +249,14 @@ impl Planner {
         let mut plan_tasks: Vec<PlanTask> = Vec::new();
 
         for (index, (raw_id, raw_title)) in tasks.iter().enumerate() {
-            let id = raw_id
-                .clone()
-                .unwrap_or_else(|| format!("t{}", index + 1));
+            let id = raw_id.clone().unwrap_or_else(|| format!("t{}", index + 1));
 
             if !valid_task_id(&id) || seen.contains(&id) {
                 return Err(PlannerError::new(
                     "ERR_PLAN_INVALID",
-                    format!("ID task \"{id}\" tidak valid atau duplikat (pakai [a-z0-9_-], maks 32)."),
+                    format!(
+                        "ID task \"{id}\" tidak valid atau duplikat (pakai [a-z0-9_-], maks 32)."
+                    ),
                 ));
             }
 
@@ -302,7 +305,10 @@ impl Planner {
             .iter()
             .position(|task| task.id == id)
             .ok_or_else(|| {
-                PlannerError::new("ERR_PLAN_TASK_NOT_FOUND", format!("Task \"{id}\" tidak ditemukan."))
+                PlannerError::new(
+                    "ERR_PLAN_TASK_NOT_FOUND",
+                    format!("Task \"{id}\" tidak ditemukan."),
+                )
             })?;
 
         let current = &plan.tasks[index];
@@ -317,8 +323,7 @@ impl Planner {
             None => current.evidence.clone(),
         };
 
-        if status == TaskStatus::Completed
-            && evidence.as_deref().map(str::is_empty).unwrap_or(true)
+        if status == TaskStatus::Completed && evidence.as_deref().map(str::is_empty).unwrap_or(true)
         {
             return Err(PlannerError::new(
                 "ERR_PLAN_EVIDENCE_REQUIRED",
@@ -748,7 +753,10 @@ pub fn create_planner_tools(
                     let guard = planner.lock();
                     let result = match guard {
                         Ok(guard) => guard.render(),
-                        Err(_) => Err(PlannerError::new("ERR_PLAN_INVALID", "State planner rusak.")),
+                        Err(_) => Err(PlannerError::new(
+                            "ERR_PLAN_INVALID",
+                            "State planner rusak.",
+                        )),
                     };
 
                     Ok(outcome(result))
@@ -940,7 +948,10 @@ mod tests {
     }
 
     fn tasks(items: &[&str]) -> Vec<(Option<String>, String)> {
-        items.iter().map(|title| (None, (*title).to_string())).collect()
+        items
+            .iter()
+            .map(|title| (None, (*title).to_string()))
+            .collect()
     }
 
     #[test]
@@ -959,7 +970,10 @@ mod tests {
     fn create_menolak_tujuan_kosong_dan_task_kosong() {
         let mut planner = planner();
         assert_eq!(
-            planner.create("   ", &tasks(&["a"]), false).unwrap_err().code,
+            planner
+                .create("   ", &tasks(&["a"]), false)
+                .unwrap_err()
+                .code,
             "ERR_PLAN_INVALID"
         );
         assert_eq!(
@@ -976,7 +990,10 @@ mod tests {
             (Some("a".to_string()), "dua".to_string()),
         ];
         assert_eq!(
-            planner.create("tujuan", &duplicate, false).unwrap_err().code,
+            planner
+                .create("tujuan", &duplicate, false)
+                .unwrap_err()
+                .code,
             "ERR_PLAN_INVALID"
         );
 
@@ -1011,7 +1028,10 @@ mod tests {
         planner
             .update("t1", TaskStatus::Completed, None, Some("cargo test lulus"))
             .unwrap();
-        assert_eq!(planner.plan().unwrap().tasks[0].status, TaskStatus::Completed);
+        assert_eq!(
+            planner.plan().unwrap().tasks[0].status,
+            TaskStatus::Completed
+        );
     }
 
     #[test]
@@ -1063,7 +1083,10 @@ mod tests {
     fn tanpa_rencana_semua_operasi_gagal() {
         let mut planner = planner();
         assert_eq!(planner.render().unwrap_err().code, "ERR_PLAN_MISSING");
-        assert_eq!(planner.final_report(None).unwrap_err().code, "ERR_PLAN_MISSING");
+        assert_eq!(
+            planner.final_report(None).unwrap_err().code,
+            "ERR_PLAN_MISSING"
+        );
         assert_eq!(
             planner
                 .record_verification(None, "x", Some(0), true, None)
@@ -1076,7 +1099,9 @@ mod tests {
     #[test]
     fn render_menampilkan_status_dan_bukti() {
         let mut planner = planner();
-        planner.create("tujuan besar", &tasks(&["satu", "dua"]), false).unwrap();
+        planner
+            .create("tujuan besar", &tasks(&["satu", "dua"]), false)
+            .unwrap();
         planner
             .update("t1", TaskStatus::Completed, None, Some("cargo test"))
             .unwrap();
@@ -1088,16 +1113,24 @@ mod tests {
 
         assert!(text.starts_with("# Rencana: tujuan besar"), "{text}");
         assert!(text.contains("Status: 1/2 selesai, 1 pending"), "{text}");
-        assert!(text.contains("- [x] t1 (completed): satu — bukti: cargo test"), "{text}");
+        assert!(
+            text.contains("- [x] t1 (completed): satu — bukti: cargo test"),
+            "{text}"
+        );
         assert!(text.contains("- [ ] t2 (pending): dua"), "{text}");
         assert!(text.contains("## Verifikasi"), "{text}");
-        assert!(text.contains("- v1 [t1] `cargo test` → exit 0 (ok) — 12 lulus"), "{text}");
+        assert!(
+            text.contains("- v1 [t1] `cargo test` → exit 0 (ok) — 12 lulus"),
+            "{text}"
+        );
     }
 
     #[test]
     fn final_report_memperingatkan_saat_belum_terbukti() {
         let mut planner = planner();
-        planner.create("tujuan", &tasks(&["satu", "dua"]), false).unwrap();
+        planner
+            .create("tujuan", &tasks(&["satu", "dua"]), false)
+            .unwrap();
         planner
             .update("t1", TaskStatus::Completed, None, Some("file dibuat"))
             .unwrap();
@@ -1105,12 +1138,18 @@ mod tests {
         let text = planner.final_report(None).unwrap();
 
         assert!(text.contains("Status task: 1/2 selesai."), "{text}");
-        assert!(text.contains("Belum ada verifikasi yang tercatat"), "{text}");
+        assert!(
+            text.contains("Belum ada verifikasi yang tercatat"),
+            "{text}"
+        );
         assert!(
             text.contains("Ada task selesai tetapi belum ada verifikasi sukses tercatat"),
             "{text}"
         );
-        assert!(text.contains("1 task belum selesai; jangan klaim"), "{text}");
+        assert!(
+            text.contains("1 task belum selesai; jangan klaim"),
+            "{text}"
+        );
     }
 
     #[test]

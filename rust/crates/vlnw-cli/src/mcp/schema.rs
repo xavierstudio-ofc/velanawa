@@ -41,9 +41,9 @@ fn valid_server_id(id: &str) -> bool {
     if !(bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit()) {
         return false;
     }
-    bytes[1..]
-        .iter()
-        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-' || *byte == b'_')
+    bytes[1..].iter().all(|byte| {
+        byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-' || *byte == b'_'
+    })
 }
 
 fn valid_env_name(name: &str) -> bool {
@@ -70,7 +70,9 @@ fn text_field(object: &Map<String, Value>, key: &str) -> Option<String> {
 /// Memvalidasi satu entri server MCP.
 pub fn parse_server(input: &Value) -> Result<McpServerConfig, McpError> {
     let Some(object) = input.as_object() else {
-        return Err(invalid("Konfigurasi server MCP tidak valid: (root): harus objek"));
+        return Err(invalid(
+            "Konfigurasi server MCP tidak valid: (root): harus objek",
+        ));
     };
 
     for key in object.keys() {
@@ -104,10 +106,14 @@ pub fn parse_server(input: &Value) -> Result<McpServerConfig, McpError> {
         Some("stdio") => McpTransport::Stdio,
         Some(other) => {
             return Err(invalid(format!(
-                "Konfigurasi server MCP tidak valid: transport: transport \"{other}\" tidak didukung"
-            )))
+            "Konfigurasi server MCP tidak valid: transport: transport \"{other}\" tidak didukung"
+        )))
         }
-        None => return Err(invalid("Konfigurasi server MCP tidak valid: transport: wajib ada")),
+        None => {
+            return Err(invalid(
+                "Konfigurasi server MCP tidak valid: transport: wajib ada",
+            ))
+        }
     };
 
     let command = text_field(object, "command").unwrap_or_default();
@@ -125,7 +131,9 @@ pub fn parse_server(input: &Value) -> Result<McpServerConfig, McpError> {
     let mut args = Vec::new();
     if let Some(raw) = object.get("args") {
         let Some(list) = raw.as_array() else {
-            return Err(invalid("Konfigurasi server MCP tidak valid: args: harus array"));
+            return Err(invalid(
+                "Konfigurasi server MCP tidak valid: args: harus array",
+            ));
         };
         if list.len() > MCP_MAX_ARGS {
             return Err(invalid(format!(
@@ -155,7 +163,9 @@ pub fn parse_server(input: &Value) -> Result<McpServerConfig, McpError> {
     let mut env = std::collections::BTreeMap::new();
     if let Some(raw) = object.get("env") {
         let Some(map) = raw.as_object() else {
-            return Err(invalid("Konfigurasi server MCP tidak valid: env: harus objek"));
+            return Err(invalid(
+                "Konfigurasi server MCP tidak valid: env: harus objek",
+            ));
         };
         if map.len() > MCP_MAX_ENV_ENTRIES {
             return Err(invalid(format!(
@@ -264,9 +274,7 @@ pub fn parse_config(input: &Value) -> Result<McpConfig, McpError> {
     let mut servers = Vec::new();
     if let Some(raw) = object.get("servers") {
         let Some(list) = raw.as_array() else {
-            return Err(invalid(
-                "Konfigurasi MCP tidak valid: servers: harus array",
-            ));
+            return Err(invalid("Konfigurasi MCP tidak valid: servers: harus array"));
         };
         if list.len() > MCP_MAX_SERVERS {
             return Err(invalid(format!(
@@ -346,7 +354,11 @@ mod tests {
         let mut input = server("contoh");
         input["env"] = json!({ "TOKEN": "plaintext" });
         let error = parse_server(&input).unwrap_err();
-        assert!(error.message.contains("env:NAMA_VARIABEL"), "{}", error.message);
+        assert!(
+            error.message.contains("env:NAMA_VARIABEL"),
+            "{}",
+            error.message
+        );
 
         input["env"] = json!({ "TOKEN": "env:CONTOH_TOKEN" });
         assert!(parse_server(&input).is_ok());

@@ -172,16 +172,18 @@ pub async fn run_add(
         json!(options.permission.clone().unwrap_or_else(|| "ask".into())),
     );
     raw.insert("enabled".into(), json!(options.enable));
-    raw.insert("timeoutMs".into(), json!(parse_timeout(options.timeout.as_deref())?));
+    raw.insert(
+        "timeoutMs".into(),
+        json!(parse_timeout(options.timeout.as_deref())?),
+    );
 
-    let server = parse_server(&serde_json::Value::Object(raw)).map_err(|error| {
-        VelanawaError::new(error.code, error.message)
-    })?;
+    let server = parse_server(&serde_json::Value::Object(raw))
+        .map_err(|error| VelanawaError::new(error.code, error.message))?;
 
     let config_store = store(config_dir);
-    let config = config_store.load().map_err(|error| {
-        VelanawaError::new(error.code, error.message)
-    })?;
+    let config = config_store
+        .load()
+        .map_err(|error| VelanawaError::new(error.code, error.message))?;
     if config.servers.iter().any(|entry| entry.id == server.id) {
         return Err(VelanawaError::new(
             "ERR_MCP_SERVER_DUPLICATE",
@@ -223,10 +225,7 @@ pub async fn run_add(
         return Ok(0);
     }
 
-    output::line(&theme.bold(&format!(
-        "Server MCP ditambahkan: {}",
-        sanitize(&server.id)
-    )));
+    output::line(&theme.bold(&format!("Server MCP ditambahkan: {}", sanitize(&server.id))));
     output::line(&format!(
         "  {} {}",
         theme.dim("nama      "),
@@ -269,11 +268,7 @@ pub async fn run_add(
 }
 
 /// `velanawa mcp list`: daftar server tanpa menghubungkannya.
-pub fn run_list(
-    theme: &Theme,
-    config_dir: &Path,
-    json_output: bool,
-) -> Result<i32, VelanawaError> {
+pub fn run_list(theme: &Theme, config_dir: &Path, json_output: bool) -> Result<i32, VelanawaError> {
     let config_store = store(config_dir);
     let config = config_store
         .load()
@@ -444,7 +439,11 @@ pub fn run_set_enabled(
     output::line(&format!(
         "Server MCP {} {}.",
         sanitize(id),
-        if enabled { "diaktifkan" } else { "dinonaktifkan" }
+        if enabled {
+            "diaktifkan"
+        } else {
+            "dinonaktifkan"
+        }
     ));
     output::line(note);
     let _ = theme;
@@ -497,10 +496,7 @@ pub async fn run_inspect(
         return Ok(0);
     }
 
-    output::line(&theme.bold(&format!(
-        "Server MCP: {}",
-        sanitize(&server.id)
-    )));
+    output::line(&theme.bold(&format!("Server MCP: {}", sanitize(&server.id))));
     output::line(&format!(
         "  {} {}",
         theme.dim("nama      "),
@@ -583,9 +579,9 @@ pub async fn run_inspect(
     }
 
     output::line("");
-    output::line(&theme.dim(
-        "Koneksi inspect ditutup kembali; tidak ada tool yang didaftarkan ke agent.",
-    ));
+    output::line(
+        &theme.dim("Koneksi inspect ditutup kembali; tidak ada tool yang didaftarkan ke agent."),
+    );
     Ok(0)
 }
 
@@ -652,8 +648,8 @@ pub async fn run_test(
         probe.duration_ms,
         server.permission.as_str()
     ));
-    output::line(&theme.dim(
-        "Koneksi uji ditutup kembali; tidak ada server yang terhubung diam-diam.",
-    ));
+    output::line(
+        &theme.dim("Koneksi uji ditutup kembali; tidak ada server yang terhubung diam-diam."),
+    );
     Ok(0)
 }

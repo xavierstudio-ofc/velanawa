@@ -58,7 +58,10 @@ impl BackupStore {
             std::fs::create_dir_all(parent).map_err(|error| {
                 BackupError::new(
                     "ERR_BACKUP_WRITE",
-                    format!("Backup gagal ditulis ({}).", error.kind().to_string().to_ascii_uppercase()),
+                    format!(
+                        "Backup gagal ditulis ({}).",
+                        error.kind().to_string().to_ascii_uppercase()
+                    ),
                 )
             })?;
         }
@@ -84,7 +87,6 @@ impl BackupStore {
                     )
                 })?;
             }
-
         }
 
         std::fs::copy(source, &destination).map_err(|error| {
@@ -206,10 +208,7 @@ fn ensure_safe_directory(directory: &Path) -> Result<(), BackupError> {
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             std::fs::create_dir(directory).map_err(|_| {
-                BackupError::new(
-                    "ERR_BACKUP_UNSAFE",
-                    "Direktori backup tidak dapat dibuat.",
-                )
+                BackupError::new("ERR_BACKUP_UNSAFE", "Direktori backup tidak dapat dibuat.")
             })
         }
         Err(_) => Err(BackupError::new(

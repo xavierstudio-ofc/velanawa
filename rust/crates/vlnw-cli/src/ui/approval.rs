@@ -49,7 +49,7 @@ fn summarize_input(input: &Value, max_length: usize) -> String {
             (key.clone(), rendered)
         })
         .collect();
-    fields.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    fields.sort_by_key(|a| a.0.to_lowercase());
 
     fields
         .iter()
@@ -100,10 +100,9 @@ pub fn build_approval_handler(
                 return false;
             }
 
-            crate::output::error_line(&theme.bold(&format!(
-                "Persetujuan diperlukan: {}",
-                request.tool_name
-            )));
+            crate::output::error_line(
+                &theme.bold(&format!("Persetujuan diperlukan: {}", request.tool_name)),
+            );
             crate::output::error_line(&format!(
                 "  permission: {}",
                 permission_label(request.permission)
@@ -125,19 +124,20 @@ pub fn build_approval_handler(
                     Color::Warning,
                     &format!("  Hapus permanen: {}", sanitize(&path)),
                 ));
-                crate::output::error_line(&theme.dim(
-                    "  ketik path persis itu untuk melanjutkan, atau Enter untuk batal",
-                ));
+                crate::output::error_line(
+                    &theme.dim("  ketik path persis itu untuk melanjutkan, atau Enter untuk batal"),
+                );
 
                 let typed = tokio::task::spawn_blocking(move || (read_line)())
                     .await
                     .unwrap_or(None);
-                return typed.map(|value| value.trim().to_string()).as_deref() == Some(path.as_str());
+                return typed.map(|value| value.trim().to_string()).as_deref()
+                    == Some(path.as_str());
             }
 
-            crate::output::error_line(&theme.dim(
-                "  ketik  yes/y  untuk setuju · no/n  untuk tolak · cancel untuk batal",
-            ));
+            crate::output::error_line(
+                &theme.dim("  ketik  yes/y  untuk setuju · no/n  untuk tolak · cancel untuk batal"),
+            );
 
             let answer = tokio::task::spawn_blocking(move || (read_line)())
                 .await
@@ -204,7 +204,11 @@ mod tests {
             std::sync::Arc::new(|| Some("yes".to_string())),
         );
 
-        let approved = handler(request("run_shell", serde_json::json!({ "command": "dir" }))).await;
+        let approved = handler(request(
+            "run_shell",
+            serde_json::json!({ "command": "dir" }),
+        ))
+        .await;
         assert!(!approved);
     }
 
@@ -216,7 +220,11 @@ mod tests {
             std::sync::Arc::new(|| Some("src/lain.rs".to_string())),
         );
         assert!(
-            !handler(request("delete_file", serde_json::json!({ "path": "src/lama.rs" }))).await
+            !handler(request(
+                "delete_file",
+                serde_json::json!({ "path": "src/lama.rs" })
+            ))
+            .await
         );
 
         let ok = build_approval_handler(
@@ -224,6 +232,12 @@ mod tests {
             true,
             std::sync::Arc::new(|| Some("  src/lama.rs ".to_string())),
         );
-        assert!(ok(request("delete_file", serde_json::json!({ "path": "src/lama.rs" }))).await);
+        assert!(
+            ok(request(
+                "delete_file",
+                serde_json::json!({ "path": "src/lama.rs" })
+            ))
+            .await
+        );
     }
 }

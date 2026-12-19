@@ -38,7 +38,11 @@ pub fn dispatch_line(from: &str, to: &str, objective: &str) -> String {
         cut
     };
 
-    format!("{} {from} → {} {to} · {short}", icon_for(from), icon_for(to))
+    format!(
+        "{} {from} → {} {to} · {short}",
+        icon_for(from),
+        icon_for(to)
+    )
 }
 
 /// Profil dan objective dari argumen `subagent_run`.

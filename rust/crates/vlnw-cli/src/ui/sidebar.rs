@@ -67,7 +67,10 @@ impl AgentRole {
 
 /// Agent yang hanya membaca; dipakai untuk memaksa mode plan.
 pub fn is_read_only_agent(role: AgentRole) -> bool {
-    matches!(role, AgentRole::Plan | AgentRole::Explorer | AgentRole::Reviewer)
+    matches!(
+        role,
+        AgentRole::Plan | AgentRole::Explorer | AgentRole::Reviewer
+    )
 }
 
 /// Instruksi delegasi untuk agent aktif; `None` bila bekerja sendiri.

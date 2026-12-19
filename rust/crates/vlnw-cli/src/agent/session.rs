@@ -43,7 +43,11 @@ pub struct SessionMeta {
 ///
 /// `append` menimpa `seq`/`at`, jadi pemanggil boleh mengisi nilai kosong.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 pub enum SessionEvent {
     RunStarted {
         instruction: String,
@@ -96,13 +100,18 @@ pub enum SessionEvent {
 pub type StopReasonJson = AgentStopReason;
 
 impl Serialize for AgentStopReason {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
         serializer.serialize_str(self.as_str())
     }
 }
 
 impl<'de> Deserialize<'de> for AgentStopReason {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
         Ok(match text.as_str() {
             "completed" => Self::Completed,
@@ -226,7 +235,12 @@ impl SessionLog {
 
     /// Resume dari record tersimpan; urutan berikutnya dari seq maksimum.
     pub fn restore(record: &SessionRecord) -> Self {
-        let highest = record.events.iter().map(SessionEvent::seq).max().unwrap_or(0);
+        let highest = record
+            .events
+            .iter()
+            .map(SessionEvent::seq)
+            .max()
+            .unwrap_or(0);
 
         Self {
             id: record.id.clone(),
@@ -481,9 +495,7 @@ impl SessionStore {
         .to_string()];
 
         for event in session.events() {
-            lines.push(
-                json!({ "type": "event", "event": redact_event(event) }).to_string(),
-            );
+            lines.push(json!({ "type": "event", "event": redact_event(event) }).to_string());
         }
 
         fs::create_dir_all(&self.directory).map_err(|error| {
@@ -561,7 +573,10 @@ fn parse_line(raw: &str) -> Option<ParsedLine> {
                     workspace: text("workspace"),
                     model: text("model"),
                     provider: text("provider"),
-                    summary: meta.get("summary").and_then(Value::as_str).map(str::to_string),
+                    summary: meta
+                        .get("summary")
+                        .and_then(Value::as_str)
+                        .map(str::to_string),
                     summary_at: meta
                         .get("summaryAt")
                         .and_then(Value::as_str)
@@ -615,7 +630,9 @@ mod tests {
     }
 
     fn seeded(store: &SessionStore, id: &str) -> SessionLog {
-        let mut session = store.create(meta("C:/proyek", "mock", "mock-model"), Some(id)).unwrap();
+        let mut session = store
+            .create(meta("C:/proyek", "mock", "mock-model"), Some(id))
+            .unwrap();
         let first = session.append(SessionEvent::RunStarted {
             instruction: "perbaiki bug".into(),
             model: "mock-model".into(),
@@ -663,7 +680,11 @@ mod tests {
         assert_eq!(stored.provider, "mock");
         assert_eq!(stored.model, "mock-model");
         assert_eq!(
-            record.events.iter().map(SessionEvent::type_name).collect::<Vec<_>>(),
+            record
+                .events
+                .iter()
+                .map(SessionEvent::type_name)
+                .collect::<Vec<_>>(),
             vec!["run_started", "assistant_text"]
         );
         assert_eq!(record.corrupted, 0);
@@ -700,7 +721,10 @@ mod tests {
         .unwrap();
 
         let record = store.get("ses-asing").unwrap().unwrap();
-        assert!(record.events.iter().all(|event| event.type_name() != "bukan-event"));
+        assert!(record
+            .events
+            .iter()
+            .all(|event| event.type_name() != "bukan-event"));
         assert_eq!(record.corrupted, 1);
     }
 
@@ -708,7 +732,9 @@ mod tests {
     fn credential_tidak_pernah_tertulis() {
         let dir = temp_dir("secret");
         let store = SessionStore::new(&dir);
-        let mut session = store.create(meta("C:/proyek", "p", "m"), Some("ses-secret")).unwrap();
+        let mut session = store
+            .create(meta("C:/proyek", "p", "m"), Some("ses-secret"))
+            .unwrap();
 
         let event = session.append(SessionEvent::AssistantText {
             text: "token: sk-abcdefghijklmnop1234 jangan disimpan".into(),
@@ -738,7 +764,10 @@ mod tests {
         assert_eq!(entries[0].event_count, 2);
         // createdAt bisa seri pada mesin cepat; id menaik jadi penentu.
         let ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
-        assert!(ids == vec!["ses-a", "ses-b"] || ids == vec!["ses-b", "ses-a"], "{ids:?}");
+        assert!(
+            ids == vec!["ses-a", "ses-b"] || ids == vec!["ses-b", "ses-a"],
+            "{ids:?}"
+        );
     }
 
     #[test]
@@ -794,7 +823,14 @@ mod tests {
         fs::write(&file, format!("{}\n", lines.join("\n"))).unwrap();
 
         let record = store.get("ses-seq").unwrap().unwrap();
-        assert_eq!(record.events.iter().map(SessionEvent::seq).collect::<Vec<_>>(), vec![1, 3]);
+        assert_eq!(
+            record
+                .events
+                .iter()
+                .map(SessionEvent::seq)
+                .collect::<Vec<_>>(),
+            vec![1, 3]
+        );
 
         let mut restored = SessionLog::restore(&record);
         let next = restored.append(SessionEvent::TurnStarted {
@@ -844,6 +880,9 @@ mod tests {
         assert!(text.contains("\"type\":\"tool_result\""), "{text}");
         assert!(text.contains("\"durationMs\":100"), "{text}");
         assert!(text.contains("\"outputBytes\":0"), "{text}");
-        assert!(text.ends_with("\"seq\":1,\"at\":\"2026-01-01T00:00:00.000Z\"}"), "{text}");
+        assert!(
+            text.ends_with("\"seq\":1,\"at\":\"2026-01-01T00:00:00.000Z\"}"),
+            "{text}"
+        );
     }
 }

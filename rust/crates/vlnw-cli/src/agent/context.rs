@@ -176,7 +176,9 @@ pub fn build_system_prompt(
         let heading = format!("[{label}]");
         let available = remaining.saturating_sub(heading.chars().count() + 1);
         if available == 0 {
-            parts.push(format!("{heading}\n[... konteks dipotong pada batas budget]"));
+            parts.push(format!(
+                "{heading}\n[... konteks dipotong pada batas budget]"
+            ));
             continue;
         }
 
@@ -215,10 +217,15 @@ mod tests {
             &[],
             Some("agents"),
         );
-        let positions: Vec<usize> = ["inti", "[konteks]", "[ringkasan session]", "[instruksi project"]
-            .iter()
-            .map(|needle| prompt.find(needle).expect(needle))
-            .collect();
+        let positions: Vec<usize> = [
+            "inti",
+            "[konteks]",
+            "[ringkasan session]",
+            "[instruksi project",
+        ]
+        .iter()
+        .map(|needle| prompt.find(needle).expect(needle))
+        .collect();
         let mut sorted = positions.clone();
         sorted.sort_unstable();
         assert_eq!(positions, sorted);

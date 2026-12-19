@@ -149,7 +149,9 @@ mod tests {
         assert_eq!(registry.list().len(), expected.len());
 
         for (name, permission) in expected {
-            let tool = registry.find(name).unwrap_or_else(|| panic!("{name} tidak terdaftar"));
+            let tool = registry
+                .find(name)
+                .unwrap_or_else(|| panic!("{name} tidak terdaftar"));
             assert_eq!(tool.permission, permission, "{name}");
         }
     }

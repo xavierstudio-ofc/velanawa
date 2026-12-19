@@ -42,7 +42,10 @@ fn load(config_dir: &Path) -> Result<Registry, crate::errors::VelanawaError> {
 }
 
 fn config_file(config_dir: &Path) -> String {
-    ConfigStore::new(config_dir).file_path.to_string_lossy().to_string()
+    ConfigStore::new(config_dir)
+        .file_path
+        .to_string_lossy()
+        .to_string()
 }
 
 fn parse_header(raw: &str) -> Result<(String, String), crate::errors::VelanawaError> {
@@ -79,7 +82,7 @@ fn parse_timeout(raw: Option<&str>) -> Result<u64, crate::errors::VelanawaError>
 /// Tanpa `--api-key-env` dan dengan `--no-auth`, provider disimpan tanpa auth.
 fn secret_ref(options: &AddOptions) -> Result<String, crate::errors::VelanawaError> {
     if let Some(name) = &options.api_key_env {
-        return Ok(env_secret_ref(name).map_err(ProviderError::into_velanawa)?);
+        return env_secret_ref(name).map_err(ProviderError::into_velanawa);
     }
 
     if options.no_auth {
@@ -160,7 +163,10 @@ pub fn add(
         return Ok(0);
     }
 
-    output::line(&theme.paint(Color::Success, &format!("Provider ditambahkan: {}", provider.id)));
+    output::line(&theme.paint(
+        Color::Success,
+        &format!("Provider ditambahkan: {}", provider.id),
+    ));
     output::line(&format!("  protokol  {}", provider.protocol.as_str()));
     output::line(&format!("  baseUrl   {}", sanitize(&provider.base_url)));
     output::line(&format!(
@@ -173,7 +179,10 @@ pub fn add(
     ));
     output::line(&format!("  timeout   {} ms", provider.timeout_ms));
     output::line("");
-    output::line(&theme.dim(&format!("Uji koneksi: velanawa provider test {}", provider.id)));
+    output::line(&theme.dim(&format!(
+        "Uji koneksi: velanawa provider test {}",
+        provider.id
+    )));
     Ok(0)
 }
 
@@ -225,7 +234,11 @@ pub fn list(
                 String::new()
             }
         ));
-        output::line(&format!("  {:<16} {}", "", theme.dim(&sanitize(&provider.base_url))));
+        output::line(&format!(
+            "  {:<16} {}",
+            "",
+            theme.dim(&sanitize(&provider.base_url))
+        ));
     }
 
     Ok(0)
@@ -267,11 +280,19 @@ pub fn inspect(
     ));
     output::line(&format!(
         "  http lokal  {}",
-        if provider.allow_insecure_http { "diizinkan" } else { "tidak" }
+        if provider.allow_insecure_http {
+            "diizinkan"
+        } else {
+            "tidak"
+        }
     ));
     output::line(&format!(
         "  private net {}",
-        if provider.allow_private_network { "diizinkan" } else { "tidak" }
+        if provider.allow_private_network {
+            "diizinkan"
+        } else {
+            "tidak"
+        }
     ));
 
     let header_names: Vec<&str> = provider.headers.keys().map(String::as_str).collect();
@@ -315,11 +336,18 @@ pub fn remove(
         return Ok(0);
     }
 
-    output::line(&theme.paint(Color::Success, &format!("Provider dihapus: {}", provider.id)));
+    output::line(&theme.paint(
+        Color::Success,
+        &format!("Provider dihapus: {}", provider.id),
+    ));
     Ok(0)
 }
 
-fn pick_model(registry: &Registry, provider: &ProviderConfig, explicit: Option<&str>) -> Result<String, crate::errors::VelanawaError> {
+fn pick_model(
+    registry: &Registry,
+    provider: &ProviderConfig,
+    explicit: Option<&str>,
+) -> Result<String, crate::errors::VelanawaError> {
     if let Some(model) = explicit.filter(|model| !model.is_empty()) {
         return Ok(model.to_string());
     }
@@ -375,7 +403,10 @@ pub async fn test(
     let mut output_tokens = None;
     let mut failure: Option<ProviderError> = None;
 
-    let mut request = Request::new(model_id.clone(), vec![Message::user("Balas dengan satu kata: ok")]);
+    let mut request = Request::new(
+        model_id.clone(),
+        vec![Message::user("Balas dengan satu kata: ok")],
+    );
     request.max_tokens = Some(32);
 
     let mut on_event = |event: Event| match event {
@@ -391,7 +422,9 @@ pub async fn test(
             input_tokens = input;
             output_tokens = output;
         }
-        Event::MessageEnd { stop_reason: reason } => stop_reason = Some(reason.as_str()),
+        Event::MessageEnd {
+            stop_reason: reason,
+        } => stop_reason = Some(reason.as_str()),
         _ => {}
     };
 
@@ -440,20 +473,25 @@ pub async fn test(
         return Ok(1);
     }
 
-    output::line(&theme.paint(
-        Color::Success,
-        &format!("OK {} ({model_id})", provider.id),
-    ));
+    output::line(&theme.paint(Color::Success, &format!("OK {} ({model_id})", provider.id)));
     output::line(&format!("  latensi   {latency} ms"));
     output::line(&format!(
         "  balasan   {}",
-        if text.is_empty() { "(kosong)".to_string() } else { sanitize(&text) }
+        if text.is_empty() {
+            "(kosong)".to_string()
+        } else {
+            sanitize(&text)
+        }
     ));
     if input_tokens.is_some() || output_tokens.is_some() {
         output::line(&format!(
             "  usage     {} masuk / {} keluar",
-            input_tokens.map(|value| value.to_string()).unwrap_or_else(|| "?".into()),
-            output_tokens.map(|value| value.to_string()).unwrap_or_else(|| "?".into()),
+            input_tokens
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "?".into()),
+            output_tokens
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "?".into()),
         ));
     }
     output::line(&format!(
@@ -506,7 +544,10 @@ pub async fn models(
                 "supported": false,
             }));
         } else {
-            output::line(&format!("Endpoint {} tidak menyediakan daftar model.", provider.id));
+            output::line(&format!(
+                "Endpoint {} tidak menyediakan daftar model.",
+                provider.id
+            ));
             output::line(&theme.dim(&format!(
                 "Gunakan model id manual: velanawa model use {}/<model>",
                 provider.id
@@ -634,9 +675,7 @@ pub fn model_list(
     if json_output {
         let list: Vec<Value> = providers
             .iter()
-            .map(|provider| {
-                json!({ "providerId": provider.id, "models": provider.models })
-            })
+            .map(|provider| json!({ "providerId": provider.id, "models": provider.models }))
             .collect();
         output::json(&json!({ "defaultModel": default, "providers": list }));
         return Ok(0);
@@ -655,13 +694,17 @@ pub fn model_list(
         }
 
         for model in &provider.models {
-            let is_default = default
-                .as_ref()
-                .is_some_and(|selection| selection.provider_id == provider.id && selection.model_id == model.id);
+            let is_default = default.as_ref().is_some_and(|selection| {
+                selection.provider_id == provider.id && selection.model_id == model.id
+            });
             output::line(&format!(
                 "  {}{}",
                 sanitize(&model.id),
-                if is_default { theme.paint(Color::Primary, "  default") } else { String::new() }
+                if is_default {
+                    theme.paint(Color::Primary, "  default")
+                } else {
+                    String::new()
+                }
             ));
         }
     }
@@ -850,7 +893,9 @@ pub async fn run_model(
     use crate::{FallbackCommand as F, ModelCommand as M};
 
     match command {
-        M::Use { selector, label } => model_use(theme, paths, &selector, label.as_deref(), json_output),
+        M::Use { selector, label } => {
+            model_use(theme, paths, &selector, label.as_deref(), json_output)
+        }
         M::List { provider } => model_list(theme, paths, provider.as_deref(), json_output),
         M::Fallback { command } => match command {
             F::Add { selector, priority } => {
@@ -897,7 +942,10 @@ mod tests {
     #[test]
     fn secret_ref_butuh_flag() {
         let mut options = AddOptions::default();
-        assert_eq!(secret_ref(&options).unwrap_err().code, "ERR_PROVIDER_FLAGS_MISSING");
+        assert_eq!(
+            secret_ref(&options).unwrap_err().code,
+            "ERR_PROVIDER_FLAGS_MISSING"
+        );
 
         options.no_auth = true;
         assert_eq!(secret_ref(&options).unwrap(), "");

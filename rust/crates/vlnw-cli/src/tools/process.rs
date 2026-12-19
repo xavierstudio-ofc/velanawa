@@ -151,11 +151,7 @@ pub async fn run_process(request: ProcessRequest) -> std::io::Result<ProcessResu
     let read_stdout = tokio::spawn(read_capped(stdout_pipe, budget.clone(), stream.clone()));
     let read_stderr = tokio::spawn(read_capped(stderr_pipe, budget, stream));
 
-    let wait = tokio::time::timeout(
-        Duration::from_millis(request.timeout_ms),
-        child.wait(),
-    )
-    .await;
+    let wait = tokio::time::timeout(Duration::from_millis(request.timeout_ms), child.wait()).await;
 
     let timed_out = wait.is_err();
 
@@ -315,7 +311,10 @@ mod tests {
     /// Perintah tidur portabel untuk test timeout.
     fn sleep(seconds: u32) -> ProcessRequest {
         #[cfg(windows)]
-        return request("cmd", &["/d", "/s", "/c", &format!("ping -n {seconds} 127.0.0.1")]);
+        return request(
+            "cmd",
+            &["/d", "/s", "/c", &format!("ping -n {seconds} 127.0.0.1")],
+        );
 
         #[cfg(not(windows))]
         return request("sh", &["-c", &format!("sleep {seconds}")]);

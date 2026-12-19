@@ -3,12 +3,9 @@
 package-lock.json
 
 # Hasil build dan artefak
-dist/
-coverage/
 artifacts/
 node_modules/
-*.tsbuildinfo
 
 # Rust & launcher npm (format sendiri)
-rust/target/
+rust/
 npm/bin

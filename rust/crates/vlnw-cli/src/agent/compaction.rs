@@ -93,27 +93,26 @@ fn collect(events: &[SessionEvent]) -> Collected {
 
                 if name == "run_shell" {
                     if let Ok(parsed) = serde_json::from_str::<Value>(arguments) {
-                        let command = parsed
-                            .get("command")
-                            .and_then(Value::as_str)
-                            .unwrap_or("?");
+                        let command = parsed.get("command").and_then(Value::as_str).unwrap_or("?");
                         let args: Vec<&str> = parsed
                             .get("args")
                             .and_then(Value::as_array)
                             .map(|list| list.iter().filter_map(Value::as_str).collect())
                             .unwrap_or_default();
-                        collected
-                            .commands
-                            .push(std::iter::once(command).chain(args).collect::<Vec<_>>().join(" "));
+                        collected.commands.push(
+                            std::iter::once(command)
+                                .chain(args)
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                        );
                     }
                 }
             }
             SessionEvent::ToolResult { name, ok, code, .. } => {
                 if !ok {
-                    collected.errors.push(format!(
-                        "{name}: {}",
-                        code.as_deref().unwrap_or("gagal")
-                    ));
+                    collected
+                        .errors
+                        .push(format!("{name}: {}", code.as_deref().unwrap_or("gagal")));
                 }
             }
             SessionEvent::RunFinished { .. } => collected.unfinished = false,
@@ -214,8 +213,7 @@ pub fn compact_session(session: &mut SessionLog, max_chars: Option<usize>) -> (S
     let previous = session.meta().summary.clone();
     let events = session.events().to_vec();
 
-    let additional: Vec<SessionEvent> =
-        events.iter().skip(through as usize).cloned().collect();
+    let additional: Vec<SessionEvent> = events.iter().skip(through as usize).cloned().collect();
 
     if additional.is_empty() && previous.is_some() {
         return (previous.unwrap_or_default(), through);
@@ -230,12 +228,7 @@ pub fn compact_session(session: &mut SessionLog, max_chars: Option<usize>) -> (S
         })
         .unwrap_or_default();
 
-    let summary = build_summary(
-        &last_run,
-        &additional,
-        previous.as_deref(),
-        max_chars,
-    );
+    let summary = build_summary(&last_run, &additional, previous.as_deref(), max_chars);
     let compacted_through = events.len() as u64;
 
     session.set_summary(&summary, Some(compacted_through));
@@ -342,11 +335,18 @@ mod tests {
     fn ringkasan_dipotong_pada_batas_karakter() {
         let mut log = session();
         for index in 0..80 {
-            text(&mut log, &format!("keputusan nomor {index} yang cukup panjang"));
+            text(
+                &mut log,
+                &format!("keputusan nomor {index} yang cukup panjang"),
+            );
         }
 
         let summary = build_summary("x", log.events(), None, Some(400));
-        assert!(summary.chars().count() <= 400, "{}", summary.chars().count());
+        assert!(
+            summary.chars().count() <= 400,
+            "{}",
+            summary.chars().count()
+        );
         assert!(summary.ends_with("[... ringkasan dipotong pada batas konteks]"));
     }
 

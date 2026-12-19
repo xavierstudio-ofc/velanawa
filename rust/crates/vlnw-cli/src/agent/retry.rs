@@ -34,10 +34,7 @@ pub async fn delay(ms: u64, cancelled: &mut watch::Receiver<bool>) -> Option<()>
     }
 
     tokio::select! {
-        result = tokio::time::sleep(Duration::from_millis(ms)) => {
-            let _ = result;
-            Some(())
-        }
+        _ = tokio::time::sleep(Duration::from_millis(ms)) => Some(()),
         _ = cancelled.changed() => None,
     }
 }

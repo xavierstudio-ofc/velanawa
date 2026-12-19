@@ -24,8 +24,6 @@ mod mcp_cli;
 mod migrate;
 mod output;
 // TUI dan loop dipakai biner di F6; sampai itu unit test saja.
-#[allow(dead_code)]
-mod tools;
 mod paths;
 mod provider;
 mod provider_cli;
@@ -34,6 +32,8 @@ mod skill_cli;
 mod skills;
 mod terminal;
 mod theme;
+#[allow(dead_code)]
+mod tools;
 mod ui;
 mod version;
 
@@ -328,12 +328,12 @@ fn main() -> ExitCode {
         Some(Command::About) => commands::about(&theme, &app_paths, &cwd, cli.json, columns),
         Some(Command::Config) => commands::config(&theme, &app_paths, cli.json),
         Some(Command::Doctor) => commands::doctor(&theme, &app_paths, &cwd, cli.json, columns),
-        Some(Command::Provider { command }) => run(async {
-            provider_cli::run_provider(&theme, &app_paths, command, cli.json).await
-        }),
-        Some(Command::Model { command }) => run(async {
-            provider_cli::run_model(&theme, &app_paths, command, cli.json).await
-        }),
+        Some(Command::Provider { command }) => {
+            run(async { provider_cli::run_provider(&theme, &app_paths, command, cli.json).await })
+        }
+        Some(Command::Model { command }) => {
+            run(async { provider_cli::run_model(&theme, &app_paths, command, cli.json).await })
+        }
         Some(Command::Mcp { command }) => run(async {
             let env = std::env::vars().collect::<std::collections::HashMap<_, _>>();
             match command {
@@ -346,22 +346,24 @@ fn main() -> ExitCode {
                     permission,
                     timeout,
                     enable,
-                } => mcp_cli::run_add(
-                    &theme,
-                    &app_paths.config_dir,
-                    &id,
-                    mcp_cli::AddOptions {
-                        command,
-                        args: arg,
-                        env: env_flags,
-                        name,
-                        permission,
-                        timeout,
-                        enable,
-                    },
-                    cli.json,
-                )
-                .await,
+                } => {
+                    mcp_cli::run_add(
+                        &theme,
+                        &app_paths.config_dir,
+                        &id,
+                        mcp_cli::AddOptions {
+                            command,
+                            args: arg,
+                            env: env_flags,
+                            name,
+                            permission,
+                            timeout,
+                            enable,
+                        },
+                        cli.json,
+                    )
+                    .await
+                }
                 McpCommand::List => mcp_cli::run_list(&theme, &app_paths.config_dir, cli.json),
                 McpCommand::Inspect { id } => {
                     mcp_cli::run_inspect(&theme, &app_paths.config_dir, &cwd, &id, env, cli.json)
@@ -399,7 +401,9 @@ fn main() -> ExitCode {
             }
             SessionCommand::Clear => session_cli::run_clear(&theme, &app_paths, cli.json),
         },
-        Some(Command::New { folder }) => commands::new_project(&theme, &app_paths, &cwd, &folder, &cli.skill),
+        Some(Command::New { folder }) => {
+            commands::new_project(&theme, &app_paths, &cwd, &folder, &cli.skill)
+        }
         None => {
             if cli.json {
                 output::error_line("--json hanya berlaku untuk perintah informasi.");

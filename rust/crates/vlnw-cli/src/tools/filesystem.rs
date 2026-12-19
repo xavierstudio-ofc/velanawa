@@ -110,9 +110,7 @@ fn unique_suffix() -> String {
 fn compare_names(left: &str, right: &str) -> std::cmp::Ordering {
     let left_lower = left.to_lowercase();
     let right_lower = right.to_lowercase();
-    left_lower
-        .cmp(&right_lower)
-        .then_with(|| left.cmp(right))
+    left_lower.cmp(&right_lower).then_with(|| left.cmp(right))
 }
 
 fn mtime_ms(metadata: &std::fs::Metadata) -> u128 {
@@ -249,9 +247,9 @@ fn read_for_edit(
         )
     })?;
 
-    let before = file.metadata().map_err(|_| {
-        ToolError::new("ERR_FILE_OPEN_FAILED", "File tidak dapat diperiksa.")
-    })?;
+    let before = file
+        .metadata()
+        .map_err(|_| ToolError::new("ERR_FILE_OPEN_FAILED", "File tidak dapat diperiksa."))?;
 
     if !before.is_file() {
         return fail(
@@ -274,11 +272,17 @@ fn read_for_edit(
 
     let mut buffer = Vec::with_capacity(before.len() as usize);
     file.read_to_end(&mut buffer).map_err(|_| {
-        ToolError::new("ERR_FILE_CHANGED", "File berubah saat dibaca; edit dibatalkan.")
+        ToolError::new(
+            "ERR_FILE_CHANGED",
+            "File berubah saat dibaca; edit dibatalkan.",
+        )
     })?;
 
     let after = file.metadata().map_err(|_| {
-        ToolError::new("ERR_FILE_CHANGED", "File berubah saat dibaca; edit dibatalkan.")
+        ToolError::new(
+            "ERR_FILE_CHANGED",
+            "File berubah saat dibaca; edit dibatalkan.",
+        )
     })?;
 
     if after.len() != before.len()
@@ -402,10 +406,8 @@ fn atomic_write(absolute: &Path, content: &[u8], mode: u32) -> Result<(), ToolEr
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
-                    let _ = std::fs::set_permissions(
-                        absolute,
-                        std::fs::Permissions::from_mode(mode),
-                    );
+                    let _ =
+                        std::fs::set_permissions(absolute, std::fs::Permissions::from_mode(mode));
                 }
 
                 #[cfg(not(unix))]
@@ -437,7 +439,10 @@ fn atomic_write(absolute: &Path, content: &[u8], mode: u32) -> Result<(), ToolEr
     }
 
     let _ = std::fs::remove_file(&temporary);
-    Err(ToolError::new("ERR_FILE_WRITE_FAILED", "File gagal ditulis."))
+    Err(ToolError::new(
+        "ERR_FILE_WRITE_FAILED",
+        "File gagal ditulis.",
+    ))
 }
 
 fn ensure_parent_exists(absolute: &Path, relative: &str) -> Result<(), ToolError> {
@@ -449,10 +454,7 @@ fn ensure_parent_exists(absolute: &Path, relative: &str) -> Result<(), ToolError
         Ok(metadata) if metadata.is_dir() => Ok(()),
         Ok(_) => fail(
             "ERR_PATH_PARENT_NOT_DIRECTORY",
-            format!(
-                "Parent dari \"{}\" bukan direktori.",
-                short(relative)
-            ),
+            format!("Parent dari \"{}\" bukan direktori.", short(relative)),
         ),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => fail(
             "ERR_PATH_PARENT_NOT_FOUND",
@@ -471,7 +473,6 @@ fn ensure_parent_exists(absolute: &Path, relative: &str) -> Result<(), ToolError
         ),
     }
 }
-
 
 /// Menyimpan status commit agar bisa di-rollback.
 fn commit_editable_file(
@@ -496,11 +497,7 @@ fn commit_editable_file(
     }
 
     let current_mtime = mtime_ms(&fresh);
-    let drifted = if current_mtime > file.mtime_ms {
-        current_mtime - file.mtime_ms
-    } else {
-        file.mtime_ms - current_mtime
-    };
+    let drifted = current_mtime.abs_diff(file.mtime_ms);
 
     if fresh.len() != file.size || !fresh.is_file() || drifted > 1 {
         return fail(
@@ -542,7 +539,10 @@ fn restore_original_files(files: &[EditableFile]) -> Vec<String> {
 
     for file in files.iter().rev() {
         let Ok(current) = std::fs::symlink_metadata(&file.absolute) else {
-            failures.push(format!("{} (hilang; tidak bisa dikembalikan)", file.relative));
+            failures.push(format!(
+                "{} (hilang; tidak bisa dikembalikan)",
+                file.relative
+            ));
             continue;
         };
 
@@ -555,11 +555,7 @@ fn restore_original_files(files: &[EditableFile]) -> Vec<String> {
         };
 
         let current_mtime = mtime_ms(&current);
-        let drifted = if current_mtime > committed_mtime {
-            current_mtime - committed_mtime
-        } else {
-            committed_mtime - current_mtime
-        };
+        let drifted = current_mtime.abs_diff(committed_mtime);
 
         if current.file_type().is_symlink() || current.len() != file.committed_size || drifted > 1 {
             failures.push(format!(
@@ -733,7 +729,9 @@ fn run_list_files(
         .unwrap_or(4) as usize;
     let max_depth = requested.min(limits.max_list_depth);
 
-    let target = workspace.resolve(PathMode::List, &start).map_err(to_message)?;
+    let target = workspace
+        .resolve(PathMode::List, &start)
+        .map_err(to_message)?;
 
     if target.kind != PathKind::Directory {
         return Ok(failure(
@@ -922,7 +920,10 @@ fn run_read_file(
     };
 
     Ok(ToolOutcome {
-        output: format!("# read_file: {} ({} byte{note})\n{text}", target.relative, read.size),
+        output: format!(
+            "# read_file: {} ({} byte{note})\n{text}",
+            target.relative, read.size
+        ),
         is_error: false,
     })
 }
@@ -982,7 +983,9 @@ fn run_search_text(
     let start = input::optional_string(input, "path")
         .map_err(to_message)?
         .unwrap_or_else(|| ".".to_string());
-    let target = workspace.resolve(PathMode::List, &start).map_err(to_message)?;
+    let target = workspace
+        .resolve(PathMode::List, &start)
+        .map_err(to_message)?;
 
     let needle = if case_sensitive {
         query.clone()
@@ -1186,7 +1189,7 @@ fn run_create_file(
         ));
     }
 
-    let bytes = content.as_bytes().len() as u64;
+    let bytes = content.len() as u64;
     if bytes > limits.max_write_bytes {
         return Ok(failure(
             "ERR_FILE_TOO_LARGE",
@@ -1244,7 +1247,10 @@ fn run_create_file(
         }
     };
 
-    if let Err(error) = file.write_all(content.as_bytes()).and_then(|()| file.sync_all()) {
+    if let Err(error) = file
+        .write_all(content.as_bytes())
+        .and_then(|()| file.sync_all())
+    {
         drop(file);
         let _ = std::fs::remove_file(&target.absolute);
         return Ok(failure(
@@ -1337,18 +1343,23 @@ fn run_edit_file(
         Err(error) => return Ok(failure(error.code, error.message)),
     };
 
-    if file.text.as_bytes().len() as u64 > limits.max_write_bytes {
+    if file.text.len() as u64 > limits.max_write_bytes {
         return Ok(failure(
             "ERR_FILE_TOO_LARGE",
             format!(
                 "Hasil edit {} byte melebihi batas tulis {} byte.",
-                file.text.as_bytes().len(),
+                file.text.len(),
                 limits.max_write_bytes
             ),
         ));
     }
 
-    let diff = create_unified_diff(&file.original_text, &file.text, &file.relative, &DiffOptions::default());
+    let diff = create_unified_diff(
+        &file.original_text,
+        &file.text,
+        &file.relative,
+        &DiffOptions::default(),
+    );
 
     let backup = match commit_editable_file(&mut file, backup_store) {
         Ok(backup) => backup,
@@ -1509,7 +1520,7 @@ fn run_apply_patch(
 
     for index in &changed {
         let file = &files[*index];
-        if file.text.as_bytes().len() as u64 > limits.max_write_bytes {
+        if file.text.len() as u64 > limits.max_write_bytes {
             return Ok(failure(
                 "ERR_FILE_TOO_LARGE",
                 format!(
@@ -1534,7 +1545,12 @@ fn run_apply_patch(
             let file = &files[*index];
             (
                 *index,
-                create_unified_diff(&file.original_text, &file.text, &file.relative, &DiffOptions::default()),
+                create_unified_diff(
+                    &file.original_text,
+                    &file.text,
+                    &file.relative,
+                    &DiffOptions::default(),
+                ),
             )
         })
         .collect();
@@ -1741,13 +1757,12 @@ fn run_delete_file(
 
     let before_mtime = mtime_ms(&before);
     let info_mtime = mtime_ms(&info);
-    let drifted = if before_mtime > info_mtime {
-        before_mtime - info_mtime
-    } else {
-        info_mtime - before_mtime
-    };
+    let drifted = before_mtime.abs_diff(info_mtime);
 
-    if before.file_type().is_symlink() || !before.is_file() || before.len() != info.len() || drifted > 1
+    if before.file_type().is_symlink()
+        || !before.is_file()
+        || before.len() != info.len()
+        || drifted > 1
     {
         return Ok(failure(
             "ERR_FILE_CHANGED",
@@ -1761,10 +1776,7 @@ fn run_delete_file(
     if std::fs::remove_file(&target.absolute).is_err() {
         return Ok(failure(
             "ERR_DELETE_FAILED",
-            format!(
-                "File \"{}\" gagal dihapus.",
-                short(&target.relative)
-            ),
+            format!("File \"{}\" gagal dihapus.", short(&target.relative)),
         ));
     }
 
@@ -1884,17 +1896,32 @@ mod tests {
         std::fs::write(dir.join("data.bin"), b"a\0b").unwrap();
         std::fs::write(dir.join("utf8.bin"), [0xFF, 0xFE, 0x41]).unwrap();
 
-        let binary = error_of(run_read_file(&workspace, &limits, &json!({"path": "data.bin"})));
+        let binary = error_of(run_read_file(
+            &workspace,
+            &limits,
+            &json!({"path": "data.bin"}),
+        ));
         assert!(binary.contains("biner"), "{binary}");
 
-        let invalid = error_of(run_read_file(&workspace, &limits, &json!({"path": "utf8.bin"})));
+        let invalid = error_of(run_read_file(
+            &workspace,
+            &limits,
+            &json!({"path": "utf8.bin"}),
+        ));
         assert!(invalid.contains("bukan teks UTF-8"), "{invalid}");
 
         limits.max_read_bytes = 4;
         std::fs::write(dir.join("panjang.txt"), "0123456789").unwrap();
 
-        let text = output(run_read_file(&workspace, &limits, &json!({"path": "panjang.txt"})));
-        assert!(text.contains("(10 byte, ditampilkan 4 dari 10 byte pertama)"), "{text}");
+        let text = output(run_read_file(
+            &workspace,
+            &limits,
+            &json!({"path": "panjang.txt"}),
+        ));
+        assert!(
+            text.contains("(10 byte, ditampilkan 4 dari 10 byte pertama)"),
+            "{text}"
+        );
         assert!(text.ends_with("0123"), "{text}");
     }
 
@@ -1917,12 +1944,22 @@ mod tests {
         std::fs::write(dir.join("besar.txt"), "halo halo halo halo halo").unwrap();
         std::fs::write(dir.join("biner.txt"), b"halo\0").unwrap();
 
-        let text = output(run_search_text(&workspace, &limits, &json!({"query": "halo"})));
+        let text = output(run_search_text(
+            &workspace,
+            &limits,
+            &json!({"query": "halo"}),
+        ));
 
-        assert!(text.starts_with("# search_text \"halo\" di . (2 hasil, dibatasi)"), "{text}");
+        assert!(
+            text.starts_with("# search_text \"halo\" di . (2 hasil, dibatasi)"),
+            "{text}"
+        );
         assert!(text.contains("kecil.txt:1: halo"), "{text}");
         assert!(text.contains("kecil.txt:2: halo"), "{text}");
-        assert!(text.contains("# dilewati 1 file besar (> 20 byte)"), "{text}");
+        assert!(
+            text.contains("# dilewati 1 file besar (> 20 byte)"),
+            "{text}"
+        );
         assert!(text.contains("# dilewati 1 file biner/non-UTF-8"), "{text}");
         assert!(!text.contains("besar.txt:1"), "{text}");
     }
@@ -1932,8 +1969,11 @@ mod tests {
         let (workspace, dir, limits) = setup("create");
         std::fs::write(dir.join("a.txt"), "ada").unwrap();
 
-        let message =
-            error_of(run_create_file(&workspace, &limits, &json!({"path": "a.txt", "content": "baru"})));
+        let message = error_of(run_create_file(
+            &workspace,
+            &limits,
+            &json!({"path": "a.txt", "content": "baru"}),
+        ));
         assert!(message.contains("sudah ada"), "{message}");
     }
 
@@ -1941,15 +1981,16 @@ mod tests {
     fn create_file_membuat_parent_dan_menghasilkan_diff() {
         let (workspace, dir, limits) = setup("create2");
 
-        let text = output(
-            run_create_file(
-                &workspace,
-                &limits,
-                &json!({"path": "src/notes.txt", "content": "halo\nbaris kedua\n"}),
-            )
-        );
+        let text = output(run_create_file(
+            &workspace,
+            &limits,
+            &json!({"path": "src/notes.txt", "content": "halo\nbaris kedua\n"}),
+        ));
 
-        assert!(text.contains("Dibuat: src/notes.txt (17 byte, 3 baris)"), "{text}");
+        assert!(
+            text.contains("Dibuat: src/notes.txt (17 byte, 3 baris)"),
+            "{text}"
+        );
         assert!(text.contains("--- /dev/null"), "{text}");
         assert!(text.contains("+++ b/src/notes.txt"), "{text}");
         assert_eq!(
@@ -1963,34 +2004,28 @@ mod tests {
         let (workspace, dir, limits) = setup("edit");
         std::fs::write(dir.join("a.txt"), "x x").unwrap();
 
-        let ambiguous = error_of(
-            run_edit_file(
-                &workspace,
-                &limits,
-                None,
-                &json!({"path": "a.txt", "oldText": "x", "newText": "y"}),
-            )
-        );
+        let ambiguous = error_of(run_edit_file(
+            &workspace,
+            &limits,
+            None,
+            &json!({"path": "a.txt", "oldText": "x", "newText": "y"}),
+        ));
         assert!(ambiguous.contains("muncul 2 kali"), "{ambiguous}");
 
-        let same = error_of(
-            run_edit_file(
-                &workspace,
-                &limits,
-                None,
-                &json!({"path": "a.txt", "oldText": "x x", "newText": "x x"}),
-            )
-        );
+        let same = error_of(run_edit_file(
+            &workspace,
+            &limits,
+            None,
+            &json!({"path": "a.txt", "oldText": "x x", "newText": "x x"}),
+        ));
         assert!(same.contains("identik"), "{same}");
 
-        let missing = error_of(
-            run_edit_file(
-                &workspace,
-                &limits,
-                None,
-                &json!({"path": "a.txt", "oldText": "zzz", "newText": "y"}),
-            )
-        );
+        let missing = error_of(run_edit_file(
+            &workspace,
+            &limits,
+            None,
+            &json!({"path": "a.txt", "oldText": "zzz", "newText": "y"}),
+        ));
         assert!(missing.contains("tidak ditemukan"), "{missing}");
     }
 
@@ -2000,14 +2035,12 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "satu").unwrap();
         let store = Arc::new(Mutex::new(BackupStore::new(workspace.root())));
 
-        let text = output(
-            run_edit_file(
-                &workspace,
-                &limits,
-                Some(&store),
-                &json!({"path": "a.txt", "oldText": "satu", "newText": "dua"}),
-            )
-        );
+        let text = output(run_edit_file(
+            &workspace,
+            &limits,
+            Some(&store),
+            &json!({"path": "a.txt", "oldText": "satu", "newText": "dua"}),
+        ));
 
         assert!(text.contains("Diubah: a.txt (+1 -1)"), "{text}");
         assert!(text.contains("Backup: .velanawa/backups/"), "{text}");
@@ -2019,19 +2052,20 @@ mod tests {
         let (workspace, dir, limits) = setup("patch");
         std::fs::write(dir.join("a.txt"), "satu").unwrap();
 
-        let text = output(
-            run_apply_patch(
-                &workspace,
-                &limits,
-                None,
-                &json!({
-                    "dryRun": true,
-                    "patches": [{"path": "a.txt", "oldText": "satu", "newText": "dua"}],
-                }),
-            )
-        );
+        let text = output(run_apply_patch(
+            &workspace,
+            &limits,
+            None,
+            &json!({
+                "dryRun": true,
+                "patches": [{"path": "a.txt", "oldText": "satu", "newText": "dua"}],
+            }),
+        ));
 
-        assert!(text.starts_with("Dry run: 1 file akan diubah; tidak ada yang ditulis."), "{text}");
+        assert!(
+            text.starts_with("Dry run: 1 file akan diubah; tidak ada yang ditulis."),
+            "{text}"
+        );
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "satu");
     }
 
@@ -2041,19 +2075,17 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "satu").unwrap();
         std::fs::write(dir.join("b.txt"), "dua").unwrap();
 
-        let message = error_of(
-            run_apply_patch(
-                &workspace,
-                &limits,
-                None,
-                &json!({
-                    "patches": [
-                        {"path": "a.txt", "oldText": "satu", "newText": "SATU"},
-                        {"path": "b.txt", "oldText": "tidak-ada", "newText": "x"},
-                    ],
-                }),
-            )
-        );
+        let message = error_of(run_apply_patch(
+            &workspace,
+            &limits,
+            None,
+            &json!({
+                "patches": [
+                    {"path": "a.txt", "oldText": "satu", "newText": "SATU"},
+                    {"path": "b.txt", "oldText": "tidak-ada", "newText": "x"},
+                ],
+            }),
+        ));
 
         assert!(message.contains("tidak ditemukan"), "{message}");
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "satu");
@@ -2064,19 +2096,17 @@ mod tests {
         let (workspace, dir, limits) = setup("patch3");
         std::fs::write(dir.join("a.txt"), "a b").unwrap();
 
-        let text = output(
-            run_apply_patch(
-                &workspace,
-                &limits,
-                None,
-                &json!({
-                    "patches": [
-                        {"path": "a.txt", "oldText": "a", "newText": "A"},
-                        {"path": "./a.txt", "oldText": "b", "newText": "B"},
-                    ],
-                }),
-            )
-        );
+        let text = output(run_apply_patch(
+            &workspace,
+            &limits,
+            None,
+            &json!({
+                "patches": [
+                    {"path": "a.txt", "oldText": "a", "newText": "A"},
+                    {"path": "./a.txt", "oldText": "b", "newText": "B"},
+                ],
+            }),
+        ));
 
         assert!(text.starts_with("Patch diterapkan: 1 file"), "{text}");
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "A B");
@@ -2088,11 +2118,23 @@ mod tests {
         std::fs::create_dir_all(dir.join("folder")).unwrap();
         std::fs::write(dir.join("a.txt"), "isi").unwrap();
 
-        let directory =
-            error_of(run_delete_file(&workspace, &limits, None, &json!({"path": "folder"})));
-        assert!(directory.contains("hanya file yang bisa dihapus"), "{directory}");
+        let directory = error_of(run_delete_file(
+            &workspace,
+            &limits,
+            None,
+            &json!({"path": "folder"}),
+        ));
+        assert!(
+            directory.contains("hanya file yang bisa dihapus"),
+            "{directory}"
+        );
 
-        let text = output(run_delete_file(&workspace, &limits, None, &json!({"path": "a.txt"})));
+        let text = output(run_delete_file(
+            &workspace,
+            &limits,
+            None,
+            &json!({"path": "a.txt"}),
+        ));
         assert_eq!(text, "Dihapus: a.txt (3 byte)");
         assert!(!dir.join("a.txt").exists());
     }
@@ -2101,25 +2143,28 @@ mod tests {
     fn path_traversal_ditolak_semua_tool() {
         let (workspace, _dir, limits) = setup("traversal");
 
-        assert!(error_of(
-            run_create_file(&workspace, &limits, &json!({"path": "../luar.txt", "content": "x"}))
-        )
+        assert!(error_of(run_create_file(
+            &workspace,
+            &limits,
+            &json!({"path": "../luar.txt", "content": "x"})
+        ))
         .contains("traversal"));
 
-        assert!(error_of(
-            run_edit_file(
-                &workspace,
-                &limits,
-                None,
-                &json!({"path": "../a", "oldText": "x", "newText": "y"})
-            )
-        )
+        assert!(error_of(run_edit_file(
+            &workspace,
+            &limits,
+            None,
+            &json!({"path": "../a", "oldText": "x", "newText": "y"})
+        ))
         .contains("traversal"));
 
-        assert!(
-            error_of(run_delete_file(&workspace, &limits, None, &json!({"path": ".."})))
-                .contains("traversal")
-        );
+        assert!(error_of(run_delete_file(
+            &workspace,
+            &limits,
+            None,
+            &json!({"path": ".."})
+        ))
+        .contains("traversal"));
     }
 
     #[test]

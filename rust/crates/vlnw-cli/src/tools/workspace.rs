@@ -64,10 +64,12 @@ fn is_reserved_name(segment: &str) -> bool {
         .map_or(segment, |(head, _)| head)
         .to_ascii_lowercase();
 
-    matches!(name.as_str(), "con" | "prn" | "aux" | "nul" | "clock$" | "conin$" | "conout$")
-        || (name.len() == 4
-            && (name.starts_with("com") || name.starts_with("lpt"))
-            && name.as_bytes()[3].is_ascii_digit())
+    matches!(
+        name.as_str(),
+        "con" | "prn" | "aux" | "nul" | "clock$" | "conin$" | "conout$"
+    ) || (name.len() == 4
+        && (name.starts_with("com") || name.starts_with("lpt"))
+        && name.as_bytes()[3].is_ascii_digit())
 }
 
 /// Menormalkan path relatif dari model; `"."` berarti root workspace.
@@ -86,7 +88,10 @@ pub fn normalize_relative_path(raw: &str) -> Result<String, PathSafetyError> {
         ));
     }
 
-    if raw.chars().any(|character| is_control(character) || is_bidi(character)) {
+    if raw
+        .chars()
+        .any(|character| is_control(character) || is_bidi(character))
+    {
         return Err(PathSafetyError::new(
             "ERR_PATH_CONTROL_CHARACTER",
             "Path mengandung karakter kontrol atau override arah teks.",
@@ -211,7 +216,9 @@ pub fn is_sensitive_path(relative: &str) -> bool {
         return true;
     }
 
-    segments.iter().any(|segment| is_sensitive_directory(segment))
+    segments
+        .iter()
+        .any(|segment| is_sensitive_directory(segment))
 }
 
 fn is_sensitive_basename(lower: &str) -> bool {
@@ -235,7 +242,16 @@ fn is_sensitive_basename(lower: &str) -> bool {
         }
     }
 
-    for extension in [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".asc", ".gpg"] {
+    for extension in [
+        ".pem",
+        ".key",
+        ".p12",
+        ".pfx",
+        ".jks",
+        ".keystore",
+        ".asc",
+        ".gpg",
+    ] {
         if lower.ends_with(extension) {
             return true;
         }
@@ -279,7 +295,12 @@ pub fn assert_inside(root: &Path, target: &Path) -> Result<(), PathSafetyError> 
 
     if target_components[root_components.len()..]
         .iter()
-        .any(|component| matches!(component, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+        .any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
     {
         return Err(PathSafetyError::new(
             "ERR_PATH_ESCAPE",
@@ -373,7 +394,10 @@ impl Workspace {
         }
 
         let real = std::fs::canonicalize(root_directory).map_err(|_| {
-            PathSafetyError::new("ERR_WORKSPACE_UNAVAILABLE", "Workspace tidak dapat diakses.")
+            PathSafetyError::new(
+                "ERR_WORKSPACE_UNAVAILABLE",
+                "Workspace tidak dapat diakses.",
+            )
         })?;
 
         Ok(Self {
@@ -399,7 +423,8 @@ impl Workspace {
         let lexical = if relative == "." {
             self.root.clone()
         } else {
-            self.root.join(relative.replace('/', std::path::MAIN_SEPARATOR_STR))
+            self.root
+                .join(relative.replace('/', std::path::MAIN_SEPARATOR_STR))
         };
         assert_inside(&self.root, &lexical)?;
 
@@ -586,11 +611,11 @@ mod tests {
 
     #[test]
     fn normalisasi_menolak_traversal_dan_absolut() {
+        assert_eq!(normalize_relative_path("a/./b").unwrap(), "a/b");
         assert_eq!(
-            normalize_relative_path("a/./b").unwrap(),
-            "a/b"
+            normalize_relative_path("").unwrap_err().code,
+            "ERR_PATH_INVALID"
         );
-        assert_eq!(normalize_relative_path("").unwrap_err().code, "ERR_PATH_INVALID");
         assert_eq!(
             normalize_relative_path("../x").unwrap_err().code,
             "ERR_PATH_TRAVERSAL"
@@ -603,10 +628,7 @@ mod tests {
             normalize_relative_path("C:/x").unwrap_err().code,
             "ERR_PATH_ABSOLUTE"
         );
-        assert_eq!(
-            normalize_relative_path("a\\b").unwrap(),
-            "a/b"
-        );
+        assert_eq!(normalize_relative_path("a\\b").unwrap(), "a/b");
     }
 
     #[test]
@@ -664,12 +686,18 @@ mod tests {
         assert_eq!(target.kind, PathKind::File);
 
         assert_eq!(
-            workspace.resolve(PathMode::Create, "ada.txt").unwrap_err().code,
+            workspace
+                .resolve(PathMode::Create, "ada.txt")
+                .unwrap_err()
+                .code,
             "ERR_PATH_EXISTS"
         );
 
         assert_eq!(
-            workspace.resolve(PathMode::Read, "hilang.txt").unwrap_err().code,
+            workspace
+                .resolve(PathMode::Read, "hilang.txt")
+                .unwrap_err()
+                .code,
             "ERR_PATH_NOT_FOUND"
         );
 

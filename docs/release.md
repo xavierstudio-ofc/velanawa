@@ -11,11 +11,12 @@ Dokumen ini merinci cara membuat artifact, memasang, dan menghapus Velanawa.
 | Windows x64 (Node 26.13.1) | diuji: pack, checksum, instalasi bersih, smoke artefak |
 | Linux x64 / macOS arm64    | **belum diuji** — jangan diklaim didukung              |
 
-Artifact adalah **paket npm** (`velanawa-1.4.0.tgz`) berisi launcher
+Artifact adalah **paket npm** (`velanawa-1.5.0.tgz`) berisi launcher
 (`npm/bin/cli.js`), biner Rust untuk tiap platform yang dibundel
-(`npm/bin/<os>-<arch>/`), JavaScript hasil build (`dist/`), `LICENSE.md`,
-`THIRD_PARTY_NOTICES.md`, dan `CHANGELOG.md`. Pengguna hanya memerlukan Node.js
-≥ 22 untuk menjalankan launcher; perintah sebenarnya dijalankan biner Rust.
+(`npm/bin/<os>-<arch>/`), `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, dan
+`CHANGELOG.md`. Tidak ada JavaScript CLI maupun dependency npm runtime yang
+ikut terpaket; pengguna hanya memerlukan Node.js ≥ 18 untuk menjalankan
+launcher, dan perintah sebenarnya dijalankan biner Rust.
 
 ## Membuat artifact
 
@@ -36,16 +37,17 @@ node scripts/bundle-rust.mjs \
 
 `npm run release` menjalankan berurutan dan berhenti pada kegagalan pertama:
 
-1. build bersih (`npm run build`);
+1. cek format Prettier (`npm run format:check`);
 2. biner Rust: `rust:build` bila binary belum ada, lalu `bundle`;
 3. `npm pack` ke `artifacts/`;
 4. verifikasi isi paket: `package.json`, `LICENSE.md`,
-   `THIRD_PARTY_NOTICES.md`, `dist/cli/main.js`, `npm/bin/cli.js`, dan satu
-   biner per platform yang dibundel wajib ada; `.env`, `*.pem`, `*.key`,
-   `*.p12`, `*.pfx`, dan `node_modules/` wajib tidak ada;
+   `THIRD_PARTY_NOTICES.md`, `npm/bin/cli.js`, dan satu biner per platform yang
+   dibundel wajib ada; `.env`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, dan
+   `node_modules/` wajib tidak ada;
 5. checksum SHA-256 → `artifacts/SHA256SUMS.txt`;
-6. cek lisensi dependency runtime (`commander`, `zod`, transitif) terhadap
-   allowlist (MIT/ISC/Apache-2.0/BSD/0BSD/Unlicense/CC0/BlueOak);
+6. cek dependency: tidak boleh ada dependency runtime npm, dan setiap crate di
+   `cargo metadata` harus lolos allowlist SPDX (MIT/ISC/Apache-2.0/BSD/0BSD/
+   Unlicense/CC0/BlueOak/Zlib/Unicode-3.0/CDLA-Permissive-2.0/LLVM-exception);
 7. secret scan pola `sk-…`, `ghp_…`, `AKIA…`, private key;
 8. instalasi bersih dari tarball ke direktori sementara, lalu smoke lewat
    launcher: `--version` (notice kepemilikan), `about` (status + lisensi),
@@ -54,7 +56,7 @@ node scripts/bundle-rust.mjs \
 Output akhir:
 
 ```text
-RELEASE OK: velanawa-1.4.0.tgz · sha256 <64 hex>
+RELEASE OK: velanawa-1.5.0.tgz · sha256 <64 hex>
 ```
 
 ## Menerbitkan ke npm
@@ -99,7 +101,7 @@ npm install -g velanawa
 PowerShell:
 
 ```powershell
-Get-FileHash .\artifacts\velanawa-1.4.0.tgz -Algorithm SHA256
+Get-FileHash .\artifacts\velanawa-1.5.0.tgz -Algorithm SHA256
 ```
 
 POSIX:
@@ -113,14 +115,14 @@ sha256sum -c artifacts/SHA256SUMS.txt
 Dari tarball (offline, tanpa registry):
 
 ```bash
-npm install -g ./artifacts/velanawa-1.4.0.tgz
+npm install -g ./artifacts/velanawa-1.5.0.tgz
 velanawa --version
 ```
 
 Tanpa instalasi global:
 
 ```bash
-npm install ./artifacts/velanawa-1.4.0.tgz
+npm install ./artifacts/velanawa-1.5.0.tgz
 npx velanawa --version
 ```
 
@@ -133,8 +135,8 @@ npm run bundle
 node npm/bin/cli.js --version
 ```
 
-Implementasi Node asli masih bisa dijalankan langsung untuk pembanding parity:
-`node dist/cli/main.js --version`.
+Tidak ada lagi build JavaScript: `npm run bundle` hanya menyalin biner Rust ke
+`npm/bin/<os>-<arch>/`, dan launcher meneruskan argumen ke biner itu.
 
 ## Uninstall
 
@@ -158,7 +160,7 @@ Data yang tersimpan: `config.json` (tanpa secret), `mcp.json`, `sessions/*.jsonl
 dan log. API key disimpan sebagai referensi `env:NAMA` — nilai secret tetap di
 environment Anda, bukan di folder ini.
 
-## Known issues rilis 1.4.0
+## Known issues rilis 1.5.0
 
 - Diuji lokal hanya Windows x64; biner Linux x64 dibangun oleh CI dan belum
   diverifikasi di mesin Linux sungguhan.
@@ -170,7 +172,7 @@ environment Anda, bukan di folder ini.
 
 ## Checklist rilis
 
-- [x] versi dan changelog benar (`1.4.0`, `CHANGELOG.md`);
+- [x] versi dan changelog benar (`1.5.0`, `CHANGELOG.md`);
 - [x] build bersih berhasil;
 - [x] unit/integration test lulus;
 - [x] artifact smoke test lulus (instalasi bersih);

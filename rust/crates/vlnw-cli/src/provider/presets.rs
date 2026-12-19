@@ -123,13 +123,19 @@ mod tests {
 
     #[test]
     fn cari_preset_tidak_peka_huruf() {
-        assert_eq!(find("  DeepSeek ").map(|preset| preset.id), Some("deepseek"));
+        assert_eq!(
+            find("  DeepSeek ").map(|preset| preset.id),
+            Some("deepseek")
+        );
         assert!(find("tidak-ada").is_none());
     }
 
     #[test]
     fn endpoint_lokal_mengizinkan_http() {
-        for preset in PRESETS.iter().filter(|preset| preset.base_url.starts_with("http://")) {
+        for preset in PRESETS
+            .iter()
+            .filter(|preset| preset.base_url.starts_with("http://"))
+        {
             assert!(preset.allow_insecure_http, "{}", preset.id);
         }
     }

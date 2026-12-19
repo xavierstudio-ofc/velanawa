@@ -188,7 +188,7 @@ pub fn parse_skill_document(
         .replace('\r', "\n");
     let lines: Vec<&str> = normalized.split('\n').collect();
 
-    if lines.first().map_or(true, |line| line.trim() != "---") {
+    if lines.first().is_none_or(|line| line.trim() != "---") {
         return Err(SkillError::new(
             "ERR_SKILL_FRONTMATTER",
             "SKILL.md harus diawali frontmatter \"---\" berisi metadata.",
@@ -211,8 +211,8 @@ pub fn parse_skill_document(
     };
 
     let mut metadata: Vec<(String, String)> = Vec::new();
-    for index in 1..end {
-        let line = lines[index].trim();
+    for (offset, raw) in lines.iter().enumerate().take(end).skip(1) {
+        let line = raw.trim();
         if line.is_empty() {
             continue;
         }
@@ -222,7 +222,7 @@ pub fn parse_skill_document(
                 "ERR_SKILL_FRONTMATTER",
                 format!(
                     "Baris frontmatter tidak valid (baris {}); gunakan format \"kunci: nilai\".",
-                    index + 1
+                    offset + 1
                 ),
             ));
         };
@@ -279,9 +279,7 @@ pub fn parse_skill_document(
     if name != folder_name {
         return Err(SkillError::new(
             "ERR_SKILL_NAME_MISMATCH",
-            format!(
-                "Metadata \"name\" ({name}) harus sama dengan nama folder ({folder_name})."
-            ),
+            format!("Metadata \"name\" ({name}) harus sama dengan nama folder ({folder_name})."),
         ));
     }
 
@@ -397,7 +395,10 @@ fn lstat(path: &Path) -> Option<std::fs::Metadata> {
     std::fs::symlink_metadata(path).ok()
 }
 
-fn inspect_references(skill_dir: &Path, limits: SkillLimits) -> Result<Vec<SkillReference>, SkillError> {
+fn inspect_references(
+    skill_dir: &Path,
+    limits: SkillLimits,
+) -> Result<Vec<SkillReference>, SkillError> {
     let reference_dir = skill_dir.join(SKILL_REFERENCES_DIRECTORY);
 
     let Some(stats) = lstat(&reference_dir) else {
@@ -475,10 +476,7 @@ fn inspect_references(skill_dir: &Path, limits: SkillLimits) -> Result<Vec<Skill
         if references.len() >= limits.max_references {
             return Err(SkillError::new(
                 "ERR_SKILL_REFERENCES",
-                format!(
-                    "Jumlah file referensi melebihi {}.",
-                    limits.max_references
-                ),
+                format!("Jumlah file referensi melebihi {}.", limits.max_references),
             ));
         }
 
@@ -587,8 +585,9 @@ fn scan_root(root: &Path, display_root: &Path, source: SkillSource, state: &mut 
                 source,
                 name: folder_name,
                 path: display_dir.to_string_lossy().to_string(),
-                reason: "nama folder tidak valid (huruf kecil, angka, atau \"-\", maksimal 64 karakter)"
-                    .to_string(),
+                reason:
+                    "nama folder tidak valid (huruf kecil, angka, atau \"-\", maksimal 64 karakter)"
+                        .to_string(),
             });
             continue;
         }
@@ -640,10 +639,7 @@ fn scan_root(root: &Path, display_root: &Path, source: SkillSource, state: &mut 
             continue;
         }
 
-        if let Some((_, existing_source)) = state
-            .seen
-            .iter()
-            .find(|(name, _)| name == &folder_name)
+        if let Some((_, existing_source)) = state.seen.iter().find(|(name, _)| name == &folder_name)
         {
             state.invalid.push(SkillDiagnostic {
                 source,
@@ -714,7 +710,12 @@ pub fn discover_skills(
     };
 
     scan_root(&user_root, &user_root, SkillSource::User, &mut state);
-    scan_root(&project_root, &project_display, SkillSource::Project, &mut state);
+    scan_root(
+        &project_root,
+        &project_display,
+        SkillSource::Project,
+        &mut state,
+    );
 
     state.skills.sort_by(|a, b| {
         a.name
@@ -797,7 +798,10 @@ mod tests {
     fn metadata_wajib_dan_tidak_boleh_duplikat() {
         let limits = SkillLimits::default();
         let cases = [
-            ("tanpa name", "---\ndescription: x\nallowed-tools:\n---\nisi\n"),
+            (
+                "tanpa name",
+                "---\ndescription: x\nallowed-tools:\n---\nisi\n",
+            ),
             (
                 "duplikat",
                 "---\nname: contoh\nname: contoh\ndescription: x\nallowed-tools:\n---\nisi\n",
@@ -812,16 +816,9 @@ mod tests {
             ),
         ];
 
-        for (index, (label, raw)) in cases.iter().enumerate() {
-            let folder = if index == 3 { "contoh" } else { "contoh" };
-            let result = parse_skill_document(
-                raw,
-                folder,
-                SkillSource::Project,
-                "x",
-                Vec::new(),
-                limits,
-            );
+        for (label, raw) in &cases {
+            let result =
+                parse_skill_document(raw, "contoh", SkillSource::Project, "x", Vec::new(), limits);
             assert!(result.is_err(), "{label} seharusnya ditolak");
         }
     }
@@ -842,13 +839,17 @@ mod tests {
 
     #[test]
     fn isi_dipotong_pada_batas() {
-        let raw = format!("---\nname: contoh\ndescription: x\nallowed-tools:\n---\n{}\n", "a".repeat(50));
+        let raw = format!(
+            "---\nname: contoh\ndescription: x\nallowed-tools:\n---\n{}\n",
+            "a".repeat(50)
+        );
         let limits = SkillLimits {
             max_body_chars: 10,
             ..SkillLimits::default()
         };
-        let skill = parse_skill_document(&raw, "contoh", SkillSource::User, "x", Vec::new(), limits)
-            .unwrap();
+        let skill =
+            parse_skill_document(&raw, "contoh", SkillSource::User, "x", Vec::new(), limits)
+                .unwrap();
         assert!(skill.body_truncated);
         assert_eq!(skill.body, "a".repeat(10));
     }
@@ -872,11 +873,17 @@ mod tests {
     fn nama_folder_tidak_valid_dilaporkan() {
         let workspace = temp_dir("bad-name");
         let config = temp_dir("bad-name-config");
-        write_skill(&workspace.join(".velanawa").join("skills"), "Nama Salah", VALID);
+        write_skill(
+            &workspace.join(".velanawa").join("skills"),
+            "Nama Salah",
+            VALID,
+        );
 
         let discovery = discover_skills(&workspace, &config, SkillLimits::default());
         assert!(discovery.skills.is_empty());
         assert_eq!(discovery.invalid.len(), 1);
-        assert!(discovery.invalid[0].reason.contains("nama folder tidak valid"));
+        assert!(discovery.invalid[0]
+            .reason
+            .contains("nama folder tidak valid"));
     }
 }

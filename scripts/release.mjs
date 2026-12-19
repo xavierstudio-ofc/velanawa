@@ -37,7 +37,25 @@ const LICENSE_ALLOWLIST = new Set([
   'Unlicense',
   'CC0-1.0',
   'BlueOak-1.0.0',
+  'Zlib',
+  'Unicode-3.0',
+  'CDLA-Permissive-2.0',
 ]);
+
+/**
+ * Cek ekspresi SPDX sederhana: `A OR B`, `A AND B`, `A/B`, dengan tanda kurung.
+ * Satu cabang OR yang seluruhnya diizinkan sudah cukup.
+ */
+function licenseAllowed(expression) {
+  const normalized = expression.replace(/[()]/g, ' ').replace(/\//g, ' OR ');
+  return normalized.split(/\bOR\b/).some((branch) =>
+    branch
+      .split(/\bAND\b/)
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0)
+      .every((part) => LICENSE_ALLOWLIST.has(part)),
+  );
+}
 
 const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9]{20,}/,
@@ -61,7 +79,6 @@ const REQUIRED_FILES = [
   'package/LICENSE',
   'package/LICENSE.md',
   'package/THIRD_PARTY_NOTICES.md',
-  'package/dist/cli/main.js',
   'package/npm/bin/cli.js',
   ...expectedKeys.map(
     (key) => `package/npm/bin/${key}/${key.startsWith('win32-') ? 'velanawa.exe' : 'velanawa'}`,
@@ -114,15 +131,35 @@ function step(name) {
   process.stdout.write(`\n== ${name}\n`);
 }
 
-step('build bersih');
-run('npm', ['run', 'build'], { inherit: true });
+step('format');
+run('npm', ['run', 'format:check'], { inherit: true });
 
 step('biner Rust');
-// CI punya cargo; mesin tanpa Rust tetap bisa merilis bila biner sudah dibundel.
-if (!existsSync(join(root, 'rust', 'target', 'release', binaryName))) {
-  run('npm', ['run', 'rust:build'], { inherit: true });
-}
+// Selalu bangun dari sumber: biner lama yang tertinggal akan membawa versi
+// berbeda dari package.json (pernah terjadi pada 1.5.0).
+run('npm', ['run', 'rust:build'], { inherit: true });
 run('npm', ['run', 'bundle'], { inherit: true });
+
+step('versi biner sama dengan paket');
+const pkgVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+for (const key of expectedKeys) {
+  const candidate = join(
+    root,
+    'npm',
+    'bin',
+    key,
+    key.startsWith('win32-') ? 'velanawa.exe' : 'velanawa',
+  );
+  if (key !== platformKey) {
+    process.stdout.write(`  ${key}: dilewati (bukan host ini)\n`);
+    continue;
+  }
+  const reported = run(candidate, ['--version']).trim();
+  if (!reported.includes(pkgVersion)) {
+    fail(`biner ${key} melaporkan versi lain dari package.json (${pkgVersion}): ${reported}`);
+  }
+  process.stdout.write(`  ${key}: ${pkgVersion}\n`);
+}
 
 step('npm pack');
 rmSync(artifacts, { recursive: true, force: true });
@@ -166,24 +203,45 @@ const digest = createHash('sha256').update(readFileSync(tarballPath)).digest('he
 writeFileSync(join(artifacts, 'SHA256SUMS.txt'), `${digest}  ${packed}\n`, 'utf8');
 process.stdout.write(`  sha256 ${digest}\n`);
 
-step('lisensi dependency runtime');
+step('lisensi dependency');
 const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
 const runtimePackages = Object.entries(lock.packages ?? {}).filter(
   ([key, value]) => key.startsWith('node_modules/') && value.dev !== true,
 );
-if (runtimePackages.length === 0) {
-  fail('tidak ada dependency runtime terbaca dari package-lock.json');
+if (runtimePackages.length > 0) {
+  fail(
+    `paket tidak boleh punya dependency runtime npm: ${runtimePackages
+      .map(([key]) => key.slice('node_modules/'.length))
+      .join(', ')}`,
+  );
+}
+process.stdout.write('  npm: tidak ada dependency runtime\n');
+
+// Yang benar-benar dikirim ke pengguna adalah biner Rust; lisensinya diperiksa
+// dari metadata cargo milik workspace.
+let metadata;
+try {
+  metadata = JSON.parse(
+    run('cargo', ['metadata', '--format-version', '1', '--manifest-path', 'rust/Cargo.toml']),
+  );
+} catch {
+  metadata = undefined;
 }
 
-for (const [key, entry] of runtimePackages) {
-  const name = key.slice('node_modules/'.length);
-  const pkgFile = join(root, key, 'package.json');
-  const license =
-    entry.license ?? (existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, 'utf8')).license : '');
-  if (!LICENSE_ALLOWLIST.has(license)) {
-    fail(`lisensi dependency tidak diizinkan: ${name} (${license || 'tidak diketahui'})`);
+if (metadata === undefined) {
+  fail('cargo tidak tersedia; lisensi biner Rust tidak bisa diverifikasi');
+}
+
+const crates = metadata.packages ?? [];
+if (crates.length === 0) {
+  fail('metadata cargo kosong; lisensi tidak bisa diverifikasi');
+}
+for (const crate of crates) {
+  const license = crate.license ?? '';
+  if (!licenseAllowed(license)) {
+    fail(`lisensi crate tidak diizinkan: ${crate.name} (${license || 'tidak diketahui'})`);
   }
-  process.stdout.write(`  ${name} → ${license}\n`);
+  process.stdout.write(`  ${crate.name} → ${license}\n`);
 }
 
 step('secret scan');
@@ -219,11 +277,6 @@ try {
     },
   );
 
-  const cli = join(sandbox, 'node_modules', 'velanawa', 'dist', 'cli', 'main.js');
-  if (!existsSync(cli)) {
-    fail('entry CLI tidak ada setelah instalasi bersih');
-  }
-
   // Entry yang benar-benar dipakai perintah `velanawa` adalah launcher biner Rust.
   const launcher = join(sandbox, 'node_modules', 'velanawa', 'npm', 'bin', 'cli.js');
   if (!existsSync(launcher)) {
@@ -235,17 +288,17 @@ try {
     fail(`biner Rust tidak ikut terpasang untuk ${platformKey}`);
   }
 
-  const version = run('node', [launcher, '--version']);
+  const version = run(process.execPath, [launcher, '--version']);
   if (!version.includes('VLNW-XVR-20261214') || !version.includes('Xavier')) {
     fail(`--version kehilangan notice kepemilikan: ${version.trim()}`);
   }
 
-  const about = run('node', [launcher, 'about']);
+  const about = run(process.execPath, [launcher, 'about']);
   if (!about.includes('Rilis stabil') || !about.includes('VLNW-XVR-20261214')) {
     fail('about pada artefak tidak memuat status/notice yang diharapkan');
   }
 
-  const help = run('node', [launcher, '--help']);
+  const help = run(process.execPath, [launcher, '--help']);
   for (const command of ['about', 'config', 'doctor', 'provider', 'model', 'skill', 'mcp']) {
     if (!help.includes(command)) {
       fail(`--help artefak tidak memuat perintah: ${command}`);

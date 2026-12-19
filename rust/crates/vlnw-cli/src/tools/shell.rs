@@ -211,7 +211,10 @@ async fn run_shell(
     }
 
     if args.len() > limits.max_args {
-        return Ok(failure(format!("Jumlah args melebihi {}.", limits.max_args)));
+        return Ok(failure(format!(
+            "Jumlah args melebihi {}.",
+            limits.max_args
+        )));
     }
 
     if command.contains(['\0', '\r', '\n']) {
@@ -285,7 +288,10 @@ async fn run_shell(
 
         if command.contains('/') || command.contains('\\') {
             let resolved = cwd_target.absolute.join(&command);
-            if workspace.resolve(PathMode::List, &workspace.to_relative(&resolved)).is_err() {
+            if workspace
+                .resolve(PathMode::List, &workspace.to_relative(&resolved))
+                .is_err()
+            {
                 return Ok(failure("Command mengarah keluar workspace."));
             }
         }
@@ -428,18 +434,11 @@ mod tests {
         let (workspace, _dir) = setup("validate");
         let limits = ShellLimits::default();
 
-        let empty = error_of(
-            run(&workspace, &limits, &json!({"command": "  "}),
-            )
-            .await,
-        );
+        let empty = error_of(run(&workspace, &limits, &json!({"command": "  "})).await);
         assert_eq!(empty, "Command tidak boleh kosong.");
 
-        let control = error_of(
-            run(&workspace, &limits, &json!({"command": "echo\nrm -rf /"}),
-            )
-            .await,
-        );
+        let control =
+            error_of(run(&workspace, &limits, &json!({"command": "echo\nrm -rf /"})).await);
         assert_eq!(control, "Command mengandung karakter kontrol.");
     }
 
@@ -449,7 +448,10 @@ mod tests {
         let limits = ShellLimits::default();
 
         let message = error_of(
-            run(&workspace, &limits, &json!({"command": "echo", "args": ["a"], "shell": true}),
+            run(
+                &workspace,
+                &limits,
+                &json!({"command": "echo", "args": ["a"], "shell": true}),
             )
             .await,
         );
@@ -468,13 +470,12 @@ mod tests {
         #[cfg(not(windows))]
         let command = "/bin/echo";
 
-        let message = error_of(
-            run(&workspace, &limits, &json!({"command": command}),
-            )
-            .await,
-        );
+        let message = error_of(run(&workspace, &limits, &json!({"command": command})).await);
 
-        assert!(message.contains("Command absolut tidak diizinkan"), "{message}");
+        assert!(
+            message.contains("Command absolut tidak diizinkan"),
+            "{message}"
+        );
     }
 
     #[tokio::test]
@@ -483,7 +484,10 @@ mod tests {
         let limits = ShellLimits::default();
 
         let message = error_of(
-            run(&workspace, &limits, &json!({"command": "velanawa-perintah-tidak-ada"}),
+            run(
+                &workspace,
+                &limits,
+                &json!({"command": "velanawa-perintah-tidak-ada"}),
             )
             .await,
         );
@@ -508,7 +512,10 @@ mod tests {
 
         let message = error_of(run(&workspace, &limits, &input).await);
 
-        assert!(message.contains("melebihi batas waktu 100 ms dan dihentikan"), "{message}");
+        assert!(
+            message.contains("melebihi batas waktu 100 ms dan dihentikan"),
+            "{message}"
+        );
         assert!(message.contains("--- stdout"), "{message}");
     }
 
@@ -518,7 +525,10 @@ mod tests {
         let limits = ShellLimits::default();
 
         let message = error_of(
-            run(&workspace, &limits, &json!({"command": "echo", "args": ["x"], "cwd": "../"}),
+            run(
+                &workspace,
+                &limits,
+                &json!({"command": "echo", "args": ["x"], "cwd": "../"}),
             )
             .await,
         );
@@ -528,14 +538,21 @@ mod tests {
 
     #[test]
     fn section_menghapus_newline_akhir() {
-        assert_eq!(section("stdout", "", false), vec!["--- stdout (kosong) ---"]);
+        assert_eq!(
+            section("stdout", "", false),
+            vec!["--- stdout (kosong) ---"]
+        );
         assert_eq!(
             section("stdout", "a\r\nb\n", false),
             vec!["--- stdout ---", "a", "b"]
         );
         assert_eq!(
             section("stderr", "x", true),
-            vec!["--- stderr ---", "x", "# stderr terpotong pada batas output tool"]
+            vec![
+                "--- stderr ---",
+                "x",
+                "# stderr terpotong pada batas output tool"
+            ]
         );
     }
 }

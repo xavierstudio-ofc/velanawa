@@ -47,7 +47,7 @@ pub fn sanitize(text: &str) -> String {
                 // CSI: ESC [ parameter final-byte
                 Some('[') => {
                     chars.next();
-                    while let Some(inner) = chars.next() {
+                    for inner in chars.by_ref() {
                         // Final byte CSI: 0x40–0x7E.
                         if ('@'..='~').contains(&inner) {
                             break;

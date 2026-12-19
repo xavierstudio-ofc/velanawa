@@ -4,38 +4,46 @@
 
 Produk: **Velanawa** · Pemilik: **Xavier** · ID lisensi: `VLNW-XVR-20261214`
 
-Dokumen ini mencatat dependency pihak ketiga yang benar-benar terpasang pada repository
-(per 2026-12-16, dari `node_modules/*/package.json`). Notice dan lisensi asli setiap paket
-tetap berlaku dan tidak boleh dihapus.
+Dokumen ini mencatat dependency pihak ketiga yang benar-benar terdistribusi.
+Notice dan lisensi asli setiap paket tetap berlaku dan tidak boleh dihapus.
 
-**Dependency runtime:** 2 (`commander`, `zod`). Sisanya `devDependencies` yang hanya dipakai saat
-pengembangan, pengujian, dan build.
+## Yang terdistribusi
 
-| Paket | Versi | Lisensi | Jenis | Repositori |
-|---|---|---|---|---|
-| `commander` | 15.1.0 | MIT | runtime | https://github.com/tj/commander.js |
-| `zod` | 4.6.7 | MIT | runtime | https://github.com/colinhacks/zod |
-| `@eslint/js` | 10.0.1 | MIT | dev | https://github.com/eslint/eslint |
-| `@types/node` | 26.6.12 | MIT | dev | https://github.com/DefinitelyTyped/DefinitelyTyped |
-| `eslint` | 10.17.0 | MIT | dev | https://github.com/eslint/eslint |
-| `globals` | 17.15.0 | MIT | dev | https://github.com/sindresorhus/globals |
-| `prettier` | 3.10.3 | MIT | dev | https://github.com/prettier/prettier |
-| `typescript` | 6.0.3 | Apache-2.0 | dev | https://github.com/microsoft/TypeScript |
-| `typescript-eslint` | 8.76.0 | MIT | dev | https://github.com/typescript-eslint/typescript-eslint |
-| `vitest` | 5.1.2 | MIT | dev | https://github.com/vitest-dev/vitest |
+Paket npm **hanya** berisi launcher JavaScript kecil (`npm/bin/cli.js`) dan biner
+Rust per platform. Launcher tidak memakai dependency npm apa pun — hanya modul
+bawaan Node (`child_process`, `fs`, `module`, `path`, `url`), sehingga tidak ada
+pustaka pihak ketiga yang ikut terpaket di sisi JavaScript.
 
-Transitive dependency ikut tercatat pada `package-lock.json`; lisensinya dapat diperiksa dengan
-`npm query ':attr(license)'` atau `npx license-checker --summary` sebelum rilis.
+Biner Rust adalah tempat seluruh logika produk. Daftar crate beserta lisensinya
+dibaca langsung dari metadata cargo, bukan dari daftar manual:
+
+```bash
+cargo metadata --format-version 1 --manifest-path rust/Cargo.toml
+```
+
+Ringkasan lisensi crate (per 2026-12-19, 181 crate termasuk transitif):
+MIT, Apache-2.0 (sebagian dengan LLVM-exception), BSD-3-Clause, ISC, Zlib,
+Unicode-3.0, CDLA-Permissive-2.0, BSL-1.0, LGPL-2.1-or-later, Unlicense.
+
+`npm run release` menggagalkan rilis bila ada crate di luar allowlist proyek,
+sehingga daftar ini tidak bisa basi tanpa ketahuan. Untuk teks lisensi lengkap
+tiap crate, lihat `LICENSE` di dalam direktori crate pada registry crates.io.
+
+## Perkakas pengembangan (tidak terdistribusi)
+
+`prettier` (MIT) hanya dipakai untuk memformat berkas; sisanya adalah toolchain
+Rust (`cargo`, `rustfmt`, `clippy`) yang tidak ikut ke dalam paket.
 
 ## Pernyataan clean-room
 
-Velanawa tidak memakai, membundel, atau mewarisi kode runtime **OpenCode** maupun **Claude Code**.
-Dependency di atas adalah perkakas pengembangan umum, bukan komponen produk pesaing.
+Velanawa tidak memakai, membundel, atau mewarisi kode runtime **OpenCode** maupun
+**Claude Code**. Dependency di atas adalah pustaka umum, bukan komponen produk
+pesaing.
 
 ## Kewajiban distribusi
 
-Saat Fase 10 (packaging) menghasilkan artefak yang dikirim ke pengguna:
+Saat artefak dikirim ke pengguna:
 
 1. Sertakan file ini dan `LICENSE.md` di dalam artefak.
-2. Sertakan teks lisensi lengkap setiap dependency yang ikut terdistribusi (bila ada).
+2. Sertakan teks lisensi lengkap setiap komponen yang ikut terdistribusi.
 3. Jangan menghapus notice `© 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214`.

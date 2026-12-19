@@ -68,7 +68,10 @@ impl AdapterContext {
             headers.insert("authorization".into(), format!("Bearer {}", self.api_key));
         }
 
-        self.custom_headers(&mut headers, &["authorization", "x-api-key", "anthropic-version"]);
+        self.custom_headers(
+            &mut headers,
+            &["authorization", "x-api-key", "anthropic-version"],
+        );
         headers
     }
 
@@ -82,7 +85,10 @@ impl AdapterContext {
             anthropic::DEFAULT_ANTHROPIC_VERSION.into(),
         );
 
-        self.custom_headers(&mut headers, &["authorization", "x-api-key", "anthropic-version"]);
+        self.custom_headers(
+            &mut headers,
+            &["authorization", "x-api-key", "anthropic-version"],
+        );
 
         if !self.api_key.is_empty() {
             headers.insert("x-api-key".into(), self.api_key.clone());
@@ -91,11 +97,7 @@ impl AdapterContext {
         headers
     }
 
-    fn custom_headers(
-        &self,
-        headers: &mut BTreeMap<String, String>,
-        reserved: &[&str],
-    ) {
+    fn custom_headers(&self, headers: &mut BTreeMap<String, String>, reserved: &[&str]) {
         for (name, value) in &self.headers {
             let lower = name.to_ascii_lowercase();
             if reserved.contains(&lower.as_str()) {
@@ -104,8 +106,6 @@ impl AdapterContext {
             headers.insert(lower, value.clone());
         }
     }
-
-
 }
 
 /// Adapter yang dipilih dari `Protocol` pada provider.

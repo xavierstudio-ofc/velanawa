@@ -61,7 +61,10 @@ fn transport_error(error: reqwest::Error) -> ProviderError {
     }
 
     if error.is_builder() {
-        return ProviderError::new(Category::InvalidConfiguration, "Permintaan HTTP tidak valid.");
+        return ProviderError::new(
+            Category::InvalidConfiguration,
+            "Permintaan HTTP tidak valid.",
+        );
     }
 
     if error.is_redirect() {
@@ -100,9 +103,9 @@ async fn build_client(request: &HttpRequest) -> Result<Client, ProviderError> {
 
     if let Ok(address) = host.parse::<IpAddr>() {
         assert_addresses_allowed(&host, &[address], request.policy)?;
-        return builder
-            .build()
-            .map_err(|error| ProviderError::new(Category::InvalidConfiguration, error.to_string()));
+        return builder.build().map_err(|error| {
+            ProviderError::new(Category::InvalidConfiguration, error.to_string())
+        });
     }
 
     let port = request.url.port_or_known_default().unwrap_or(443);
@@ -164,7 +167,10 @@ pub async fn request_http(request: HttpRequest) -> Result<Response, ProviderErro
             })?;
 
         if redirect_count >= request.max_redirects {
-            return Err(ProviderError::new(Category::BadRequest, "Terlalu banyak redirect."));
+            return Err(ProviderError::new(
+                Category::BadRequest,
+                "Terlalu banyak redirect.",
+            ));
         }
 
         let next = url.join(location).map_err(|_| {
@@ -189,7 +195,10 @@ pub async fn request_http(request: HttpRequest) -> Result<Response, ProviderErro
         url = next;
     }
 
-    Err(ProviderError::new(Category::BadRequest, "Terlalu banyak redirect."))
+    Err(ProviderError::new(
+        Category::BadRequest,
+        "Terlalu banyak redirect.",
+    ))
 }
 
 /// Membaca body dengan batas ukuran; dipakai untuk JSON dan body error.
@@ -241,10 +250,7 @@ pub async fn status_error(response: Response, redactor: &Redactor) -> ProviderEr
 }
 
 /// Melempar error untuk respons non-2xx; selain itu mengembalikan respons.
-pub async fn ensure_ok(
-    response: Response,
-    redactor: &Redactor,
-) -> Result<Response, ProviderError> {
+pub async fn ensure_ok(response: Response, redactor: &Redactor) -> Result<Response, ProviderError> {
     if response.status().is_success() {
         return Ok(response);
     }

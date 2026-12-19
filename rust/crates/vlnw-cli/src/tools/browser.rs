@@ -119,7 +119,10 @@ pub fn create_browser_tools(limits: BrowserLimits) -> Vec<ToolDefinition> {
     .with_timeout(limits.max_timeout_ms)]
 }
 
-async fn run_fetch(limits: &BrowserLimits, input: &serde_json::Value) -> Result<ToolOutcome, String> {
+async fn run_fetch(
+    limits: &BrowserLimits,
+    input: &serde_json::Value,
+) -> Result<ToolOutcome, String> {
     let Some(url_text) = input.get("url").and_then(serde_json::Value::as_str) else {
         return Ok(failure("Field \"url\" wajib diisi."));
     };
@@ -190,7 +193,10 @@ async fn run_fetch(limits: &BrowserLimits, input: &serde_json::Value) -> Result<
     let text = to_text(&content_type, &body);
 
     Ok(ToolOutcome {
-        output: truncate(&format!("{status} {url}\n\n{}", sanitize(&text)), limits.max_bytes),
+        output: truncate(
+            &format!("{status} {url}\n\n{}", sanitize(&text)),
+            limits.max_bytes,
+        ),
         is_error: false,
     })
 }

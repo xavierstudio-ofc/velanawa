@@ -77,7 +77,12 @@ pub fn git_environment() -> Vec<(String, String)> {
 }
 
 /// Revisi/branch: tidak boleh terlihat seperti option git.
-fn revision(input: &Value, name: &str, limits: &GitLimits, required: bool) -> Result<Option<String>, ToolError> {
+fn revision(
+    input: &Value,
+    name: &str,
+    limits: &GitLimits,
+    required: bool,
+) -> Result<Option<String>, ToolError> {
     let value = if required {
         Some(input::string(input, name)?)
     } else {
@@ -151,8 +156,10 @@ fn optional_git_path(input: &Value, limits: &GitLimits) -> Result<Option<String>
 }
 
 fn timeout(input: &Value, limits: &GitLimits) -> Result<u64, ToolError> {
-    Ok(input::optional_integer(input, "timeoutMs", 100, limits.max_timeout_ms as i64)?
-        .unwrap_or(limits.default_timeout_ms as i64) as u64)
+    Ok(
+        input::optional_integer(input, "timeoutMs", 100, limits.max_timeout_ms as i64)?
+            .unwrap_or(limits.default_timeout_ms as i64) as u64,
+    )
 }
 
 /// Ringkasan hasil git: header + stdout/stderr.
@@ -169,12 +176,24 @@ fn present(result: &ProcessResult, summary: &str) -> String {
 
     if !result.stdout.is_empty() {
         lines.push("--- stdout ---".to_string());
-        lines.push(result.stdout.replace("\r\n", "\n").trim_end_matches('\n').to_string());
+        lines.push(
+            result
+                .stdout
+                .replace("\r\n", "\n")
+                .trim_end_matches('\n')
+                .to_string(),
+        );
     }
 
     if !result.stderr.is_empty() {
         lines.push("--- stderr ---".to_string());
-        lines.push(result.stderr.replace("\r\n", "\n").trim_end_matches('\n').to_string());
+        lines.push(
+            result
+                .stderr
+                .replace("\r\n", "\n")
+                .trim_end_matches('\n')
+                .to_string(),
+        );
     }
 
     if result.stdout.is_empty() && result.stderr.is_empty() {
@@ -217,10 +236,7 @@ async fn exec(
 
     let result = run_process(request).await.map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
-            ToolError::new(
-                "ERR_GIT_MISSING",
-                "Executable git tidak tersedia di PATH.",
-            )
+            ToolError::new("ERR_GIT_MISSING", "Executable git tidak tersedia di PATH.")
         } else {
             ToolError::new(
                 "ERR_GIT_FAILED",
@@ -603,11 +619,7 @@ mod tests {
         output
     }
 
-    async fn run(
-        tools: &[ToolDefinition],
-        name: &str,
-        input: Value,
-    ) -> ToolOutcome {
+    async fn run(tools: &[ToolDefinition], name: &str, input: Value) -> ToolOutcome {
         let context = crate::agent::tools::ToolContext {
             workspace: std::env::temp_dir(),
             tool_output_bytes: 32 * 1024,
@@ -624,11 +636,16 @@ mod tests {
         git(&dir, &["commit", "-q", "--allow-empty", "-m", "awal"]);
         std::fs::write(dir.join("baru.txt"), "x").unwrap();
 
-        let tools = create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
+        let tools =
+            create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
         let result = run(&tools, "git_status", json!({})).await;
 
         assert!(!result.is_error, "{}", result.output);
-        assert!(result.output.starts_with("# git status · exit: 0"), "{}", result.output);
+        assert!(
+            result.output.starts_with("# git status · exit: 0"),
+            "{}",
+            result.output
+        );
         assert!(result.output.contains("## main"), "{}", result.output);
         assert!(result.output.contains("baru.txt"), "{}", result.output);
     }
@@ -637,16 +654,28 @@ mod tests {
     async fn log_dan_show_membaca_history() {
         let (workspace, dir) = setup("log");
         git(&dir, &["init", "-q", "--initial-branch=main"]);
-        git(&dir, &["commit", "-q", "--allow-empty", "-m", "komit pertama"]);
+        git(
+            &dir,
+            &["commit", "-q", "--allow-empty", "-m", "komit pertama"],
+        );
 
-        let tools = create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
+        let tools =
+            create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
 
         let log = run(&tools, "git_log", json!({"n": 5})).await;
         assert!(log.output.contains("komit pertama"), "{}", log.output);
-        assert!(log.output.contains("# git log -5 · exit: 0"), "{}", log.output);
+        assert!(
+            log.output.contains("# git log -5 · exit: 0"),
+            "{}",
+            log.output
+        );
 
         let show = run(&tools, "git_show", json!({"revision": "HEAD"})).await;
-        assert!(show.output.contains("# git show HEAD · exit: 0"), "{}", show.output);
+        assert!(
+            show.output.contains("# git show HEAD · exit: 0"),
+            "{}",
+            show.output
+        );
         assert!(show.output.contains("komit pertama"), "{}", show.output);
     }
 
@@ -661,11 +690,16 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "dua\n").unwrap();
         git(&dir, &["add", "a.txt"]);
 
-        let tools = create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
+        let tools =
+            create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
 
         let staged = run(&tools, "git_diff", json!({"staged": true})).await;
         assert!(!staged.is_error, "{}", staged.output);
-        assert!(staged.output.contains("--- stdout ---"), "{}", staged.output);
+        assert!(
+            staged.output.contains("--- stdout ---"),
+            "{}",
+            staged.output
+        );
         assert!(staged.output.contains("+dua"), "{}", staged.output);
     }
 
@@ -673,18 +707,24 @@ mod tests {
     async fn revisi_dengan_dash_ditolak() {
         let (workspace, dir) = setup("inject");
         git(&dir, &["init", "-q", "--initial-branch=main"]);
-        let tools = create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
+        let tools =
+            create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
 
         let show = run(&tools, "git_show", json!({"revision": "--output=/tmp/x"})).await;
         assert!(show.is_error, "{}", show.output);
-        assert!(show.output.contains("tidak boleh dimulai"), "{}", show.output);
+        assert!(
+            show.output.contains("tidak boleh dimulai"),
+            "{}",
+            show.output
+        );
     }
 
     #[tokio::test]
     async fn path_sensitif_ditolak() {
         let (workspace, dir) = setup("sensitive");
         git(&dir, &["init", "-q", "--initial-branch=main"]);
-        let tools = create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
+        let tools =
+            create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
 
         let diff = run(&tools, "git_diff", json!({"path": ".env"})).await;
         assert!(diff.is_error, "{}", diff.output);
@@ -695,13 +735,22 @@ mod tests {
     async fn target_tanpa_base_dan_staged_dengan_base_ditolak() {
         let (workspace, dir) = setup("combos");
         git(&dir, &["init", "-q", "--initial-branch=main"]);
-        let tools = create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
+        let tools =
+            create_git_tools(workspace.root(), GitLimits::default(), git_environment()).unwrap();
 
         let target_only = run(&tools, "git_diff", json!({"target": "HEAD"})).await;
-        assert!(target_only.output.contains("memerlukan"), "{}", target_only.output);
+        assert!(
+            target_only.output.contains("memerlukan"),
+            "{}",
+            target_only.output
+        );
 
         let mixed = run(&tools, "git_diff", json!({"staged": true, "base": "HEAD"})).await;
-        assert!(mixed.output.contains("tidak dapat digabung"), "{}", mixed.output);
+        assert!(
+            mixed.output.contains("tidak dapat digabung"),
+            "{}",
+            mixed.output
+        );
     }
 
     #[test]

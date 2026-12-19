@@ -14,8 +14,7 @@ use serde_json::Value;
 use crate::agent::types::ToolPermission;
 use crate::errors::VelanawaError;
 
-pub type ToolFuture =
-    Pin<Box<dyn Future<Output = Result<ToolOutcome, String>> + Send + 'static>>;
+pub type ToolFuture = Pin<Box<dyn Future<Output = Result<ToolOutcome, String>> + Send + 'static>>;
 
 /// Hasil satu eksekusi tool sebelum dibatasi coordinator.
 #[derive(Debug, Clone)]
@@ -118,7 +117,9 @@ fn valid_name(name: &str) -> bool {
     }
 
     name.len() <= 64
-        && characters.all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_')
+        && characters.all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_'
+        })
 }
 
 impl ToolRegistry {
@@ -213,7 +214,14 @@ mod tests {
             "deskripsi",
             json!({ "type": "object" }),
             ToolPermission::Read,
-            |_input, _context| Box::pin(async { Ok(ToolOutcome { output: String::new(), is_error: false }) }),
+            |_input, _context| {
+                Box::pin(async {
+                    Ok(ToolOutcome {
+                        output: String::new(),
+                        is_error: false,
+                    })
+                })
+            },
         )
     }
 

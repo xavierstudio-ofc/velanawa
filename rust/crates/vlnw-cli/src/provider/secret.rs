@@ -145,7 +145,10 @@ mod tests {
 
     #[test]
     fn env_secret_ref_memvalidasi_nama() {
-        assert_eq!(env_secret_ref("OPENAI_API_KEY").unwrap(), "env:OPENAI_API_KEY");
+        assert_eq!(
+            env_secret_ref("OPENAI_API_KEY").unwrap(),
+            "env:OPENAI_API_KEY"
+        );
         assert!(env_secret_ref("9salah").is_err());
     }
 }

@@ -69,7 +69,10 @@ fn check_value(schema: &Value, value: &Value, path: &str, depth: usize, issues: 
     } else if let Some(Value::Array(kinds)) = schema.get("type") {
         let allowed: Vec<&str> = kinds.iter().filter_map(Value::as_str).collect();
         if !allowed.is_empty() && !allowed.iter().any(|kind| type_matches(value, kind)) {
-            issues.push(format!("{path}: harus salah satu dari {}", allowed.join(", ")));
+            issues.push(format!(
+                "{path}: harus salah satu dari {}",
+                allowed.join(", ")
+            ));
             return;
         }
     }
@@ -150,7 +153,13 @@ fn check_value(schema: &Value, value: &Value, path: &str, depth: usize, issues: 
         }
         if let Some(item_schema) = schema.get("items") {
             for (index, entry) in items.iter().enumerate() {
-                check_value(item_schema, entry, &format!("{path}[{index}]"), depth + 1, issues);
+                check_value(
+                    item_schema,
+                    entry,
+                    &format!("{path}[{index}]"),
+                    depth + 1,
+                    issues,
+                );
             }
         }
     }

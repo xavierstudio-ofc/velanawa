@@ -14,9 +14,7 @@ use serde_json::{json, Value};
 
 use crate::banner;
 use crate::config_store::ConfigStore;
-use crate::identity::{
-    EXECUTABLE_NAME, LICENSE_ID, OWNER_NAME, OWNER_NOTICE, PRODUCT_NAME,
-};
+use crate::identity::{EXECUTABLE_NAME, LICENSE_ID, OWNER_NAME, OWNER_NOTICE, PRODUCT_NAME};
 use crate::output;
 use crate::paths::{self, AppPaths, PATH_OVERRIDES};
 use crate::terminal::sanitize;
@@ -40,7 +38,13 @@ fn path_overrides_json() -> Value {
 }
 
 /// `velanawa about`: identitas, lisensi, dan lokasi data.
-pub fn about(theme: &Theme, paths: &AppPaths, cwd: &Path, json_output: bool, columns: usize) -> i32 {
+pub fn about(
+    theme: &Theme,
+    paths: &AppPaths,
+    cwd: &Path,
+    json_output: bool,
+    columns: usize,
+) -> i32 {
     if json_output {
         let mut payload = version::version_payload();
         let object = payload.as_object_mut().expect("payload selalu objek");
@@ -74,13 +78,29 @@ pub fn about(theme: &Theme, paths: &AppPaths, cwd: &Path, json_output: bool, col
     output::line(&format!("{} {LICENSE_ID}", label("Lisensi  ")));
     output::line(&format!("{} {EXECUTABLE_NAME}", label("Executable")));
     output::line(&format!("{} {CURRENT_PHASE}", label("Tahap    ")));
-    output::line(&format!("{} {}", label("Workspace"), sanitize(&path_text(cwd))));
+    output::line(&format!(
+        "{} {}",
+        label("Workspace"),
+        sanitize(&path_text(cwd))
+    ));
     output::line("");
     output::line(&label("Direktori data"));
-    output::line(&format!("  config {}", sanitize(&path_text(&paths.config_dir))));
-    output::line(&format!("  data   {}", sanitize(&path_text(&paths.data_dir))));
-    output::line(&format!("  cache  {}", sanitize(&path_text(&paths.cache_dir))));
-    output::line(&format!("  log    {}", sanitize(&path_text(&paths.log_dir))));
+    output::line(&format!(
+        "  config {}",
+        sanitize(&path_text(&paths.config_dir))
+    ));
+    output::line(&format!(
+        "  data   {}",
+        sanitize(&path_text(&paths.data_dir))
+    ));
+    output::line(&format!(
+        "  cache  {}",
+        sanitize(&path_text(&paths.cache_dir))
+    ));
+    output::line(&format!(
+        "  log    {}",
+        sanitize(&path_text(&paths.log_dir))
+    ));
     output::line("");
     output::line(OWNER_NOTICE);
     0
@@ -401,14 +421,15 @@ pub fn new_project(
     let escapes = candidate.is_absolute()
         || candidate.has_root()
         || windows_absolute
-        || name
-            .split(['\\', '/'])
-            .any(|segment| segment == "..");
+        || name.split(['\\', '/']).any(|segment| segment == "..");
 
     if escapes {
         output::error_line(&format!(
             "{}: {}",
-            theme.paint(Color::Error, "Folder harus relatif di dalam direktori kerja"),
+            theme.paint(
+                Color::Error,
+                "Folder harus relatif di dalam direktori kerja"
+            ),
             sanitize(name)
         ));
         return 1;
@@ -459,9 +480,7 @@ pub fn new_project(
         theme.paint(Color::Success, "Project dibuat"),
         sanitize(&target.to_string_lossy())
     ));
-    output::line(&theme.dim(
-        "AGENTS.md disiapkan; semua file baru dibuat di dalam folder ini.",
-    ));
+    output::line(&theme.dim("AGENTS.md disiapkan; semua file baru dibuat di dalam folder ini."));
 
     crate::interactive::run(theme, paths, target, None, skills, false)
 }
@@ -488,7 +507,13 @@ mod tests {
         let paths = crate::paths::resolve(crate::paths::Platform::current()).unwrap();
         let cwd = env::temp_dir();
         let theme = crate::theme::Theme::new(false);
-        for folder in ["/luar", "C:\\luar", "\\\\server\\share", "../luar", "a/../../b"] {
+        for folder in [
+            "/luar",
+            "C:\\luar",
+            "\\\\server\\share",
+            "../luar",
+            "a/../../b",
+        ] {
             let code = new_project(&theme, &paths, &cwd, folder, &[]);
             assert_eq!(code, 1, "folder {folder} seharusnya ditolak");
         }

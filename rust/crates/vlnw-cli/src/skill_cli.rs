@@ -75,12 +75,7 @@ fn discovery_json(discovery: &SkillDiscovery) -> serde_json::Value {
 }
 
 /// `velanawa skill list [workspace]`.
-pub fn run_list(
-    theme: &Theme,
-    workspace: &Path,
-    config_dir: &Path,
-    json_output: bool,
-) -> i32 {
+pub fn run_list(theme: &Theme, workspace: &Path, config_dir: &Path, json_output: bool) -> i32 {
     let discovery = discover(workspace, config_dir);
 
     if json_output {
@@ -130,7 +125,9 @@ pub fn run_list(
             let list = skill
                 .references
                 .iter()
-                .map(|reference| format!("{} ({} byte)", sanitize(&reference.name), reference.bytes))
+                .map(|reference| {
+                    format!("{} ({} byte)", sanitize(&reference.name), reference.bytes)
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             output::line(&format!("  {} {}", theme.dim("referensi"), list));
@@ -238,15 +235,15 @@ pub fn run_show(
             skill
                 .references
                 .iter()
-                .map(|reference| format!("{} ({} byte)", sanitize(&reference.name), reference.bytes))
+                .map(|reference| {
+                    format!("{} ({} byte)", sanitize(&reference.name), reference.bytes)
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         }
     ));
     output::line("");
-    output::line(
-        &theme.dim("Instruksi (ditambahkan berlabel ke konteks hanya bila dipilih):"),
-    );
+    output::line(&theme.dim("Instruksi (ditambahkan berlabel ke konteks hanya bila dipilih):"));
     for line in sanitize(&skill.body).split('\n') {
         output::line(&format!("  {line}"));
     }

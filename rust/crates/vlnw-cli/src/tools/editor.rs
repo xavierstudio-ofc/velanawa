@@ -56,9 +56,7 @@ fn normalize_input(raw: &str) -> Option<String> {
         match segment {
             "" | "." => continue,
             ".." => {
-                if segments.pop().is_none() {
-                    return None;
-                }
+                segments.pop()?;
             }
             other => segments.push(other),
         }
@@ -75,7 +73,8 @@ pub fn create_editor_tools(
     workspace_root: &Path,
     timeout_ms: u64,
 ) -> Result<Vec<ToolDefinition>, ToolError> {
-    let root: PathBuf = std::fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
+    let root: PathBuf =
+        std::fs::canonicalize(workspace_root).unwrap_or_else(|_| workspace_root.to_path_buf());
 
     let tool = ToolDefinition::new(
         "open_in_vscode",
@@ -149,11 +148,7 @@ async fn run_open(
 
     let request = ProcessRequest {
         executable: executable.to_string(),
-        args: vec![
-            "--reuse-window".to_string(),
-            "--goto".to_string(),
-            argument,
-        ],
+        args: vec!["--reuse-window".to_string(), "--goto".to_string(), argument],
         cwd: root.to_path_buf(),
         env: Vec::new(),
         timeout_ms,
@@ -203,7 +198,10 @@ mod tests {
 
     #[test]
     fn normalisasi_menolak_keluar_workspace() {
-        assert_eq!(normalize_input("src/main.rs").as_deref(), Some("src/main.rs"));
+        assert_eq!(
+            normalize_input("src/main.rs").as_deref(),
+            Some("src/main.rs")
+        );
         assert_eq!(normalize_input(".\\src\\a.rs").as_deref(), Some("src/a.rs"));
         assert_eq!(normalize_input("../luar.txt"), None);
         assert_eq!(normalize_input("a/../../b"), None);

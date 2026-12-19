@@ -17,21 +17,59 @@ struct Field {
 }
 
 const FIELDS: [Field; 9] = [
-    Field { name: "maxIterations", min: 1, max: 50 },
-    Field { name: "maxToolCallsPerTurn", min: 1, max: 100 },
-    Field { name: "turnTimeoutMs", min: 1_000, max: 3_600_000 },
-    Field { name: "toolTimeoutMs", min: 100, max: 600_000 },
-    Field { name: "toolOutputBytes", min: 1_024, max: 10 * 1024 * 1024 },
-    Field { name: "maxConsecutiveErrors", min: 1, max: 10 },
-    Field { name: "maxRetries", min: 0, max: 5 },
-    Field { name: "retryBaseDelayMs", min: 0, max: 10_000 },
-    Field { name: "maxIdenticalToolCalls", min: 1, max: 20 },
+    Field {
+        name: "maxIterations",
+        min: 1,
+        max: 50,
+    },
+    Field {
+        name: "maxToolCallsPerTurn",
+        min: 1,
+        max: 100,
+    },
+    Field {
+        name: "turnTimeoutMs",
+        min: 1_000,
+        max: 3_600_000,
+    },
+    Field {
+        name: "toolTimeoutMs",
+        min: 100,
+        max: 600_000,
+    },
+    Field {
+        name: "toolOutputBytes",
+        min: 1_024,
+        max: 10 * 1024 * 1024,
+    },
+    Field {
+        name: "maxConsecutiveErrors",
+        min: 1,
+        max: 10,
+    },
+    Field {
+        name: "maxRetries",
+        min: 0,
+        max: 5,
+    },
+    Field {
+        name: "retryBaseDelayMs",
+        min: 0,
+        max: 10_000,
+    },
+    Field {
+        name: "maxIdenticalToolCalls",
+        min: 1,
+        max: 20,
+    },
 ];
 
 /// Memvalidasi budget runtime; `Value::Null`/absen berarti default.
 pub fn parse_agent_budget(input: Option<&Value>) -> Result<AgentBudget, ProviderError> {
     let mut budget = AgentBudget::default();
-    let Some(value) = input else { return Ok(budget) };
+    let Some(value) = input else {
+        return Ok(budget);
+    };
     if value.is_null() {
         return Ok(budget);
     }
@@ -129,7 +167,10 @@ mod tests {
         assert_eq!(budget.max_iterations, 12);
         assert_eq!(budget.tool_output_bytes, 4096);
         assert_eq!(budget.max_retries, 0);
-        assert_eq!(budget.turn_timeout_ms, AgentBudget::default().turn_timeout_ms);
+        assert_eq!(
+            budget.turn_timeout_ms,
+            AgentBudget::default().turn_timeout_ms
+        );
     }
 
     #[test]
@@ -148,6 +189,8 @@ mod tests {
     #[test]
     fn pecahan_ditolak() {
         let error = parse_agent_budget(Some(&json!({ "maxIterations": 2.5 }))).unwrap_err();
-        assert!(error.message.contains("maxIterations: harus bilangan bulat"));
+        assert!(error
+            .message
+            .contains("maxIterations: harus bilangan bulat"));
     }
 }

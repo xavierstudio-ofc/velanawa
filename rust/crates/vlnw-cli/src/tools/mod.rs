@@ -7,8 +7,8 @@
 //! menyentuh filesystem secara langsung.
 
 pub mod backup;
-pub mod diff;
 pub mod browser;
+pub mod diff;
 pub mod editor;
 pub mod filesystem;
 pub mod git;

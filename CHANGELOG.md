@@ -7,6 +7,29 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-19
+
+Implementasi Node/TypeScript lama dihapus. Repo ini sekarang hanya berisi Rust
+plus launcher npm; paket npm tidak lagi membawa JavaScript CLI maupun dependency
+npm runtime.
+
+### Berubah
+
+- `src/`, `tests/`, `dist/`, `tsconfig*`, `eslint.config.js`, `vitest.config.ts`,
+  `scripts/postbuild.mjs`, `scripts/smoke.mjs`, `scripts/debug.mjs`, dan
+  `scripts/parity-rust.mjs` dihapus. Satu-satunya sumber kebenaran: `rust/`.
+- Dependency npm runtime (`commander`, `zod`) dan devDependency TypeScript,
+  ESLint, Vitest dihapus; `prettier` tetap untuk cek format.
+- Paket npm turun dari 348 entri menjadi 8: `npm/bin/cli.js`, biner per
+  platform, `package.json`, `README.md`, `LICENSE`, `LICENSE.md`,
+  `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`.
+- CI sekarang: cek `cargo fmt`, `cargo clippy -D warnings`, `cargo test`, lalu
+  job rilis. Job Node 22/24 dan gate parity Node-vs-Rust dihentikan karena
+  pembandingnya sudah tidak ada.
+- `npm run release` memverifikasi lisensi dari `cargo metadata` (allowlist
+  SPDX, gagal bila ada crate di luar daftar) dan menolak paket yang punya
+  dependency runtime npm.
+
 ## [1.4.0] — 2026-12-19
 
 Pembersihan kode mati dan paritas TUI yang kurang: output command yang

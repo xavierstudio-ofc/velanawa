@@ -43,7 +43,8 @@ selalu dengan persetujuan Anda di setiap langkah berisiko.</p>
 npm install -g velanawa
 ```
 
-Selesai. Butuh **Node.js ≥ 22**, tanpa langkah tambahan.
+Selesai. Butuh **Node.js ≥ 18** hanya untuk menjalankan launcher; perintah
+sebenarnya dijalankan biner Rust yang ikut terpasang.
 
 Pastikan berhasil:
 
@@ -367,17 +368,16 @@ velanawa mcp test demo
 
 ## Status
 
-- Diuji pada **Windows x64** dengan Node 26. Linux dan macOS belum diverifikasi
-  untuk packaging.
+- Diuji pada **Windows x64**. Biner Linux x64 dibangun CI; macOS belum ada.
+- Paket npm kini **hanya berisi launcher + biner Rust** (tanpa JavaScript CLI
+  lama, tanpa dependency npm runtime).
 - Tool git masih **read-only** (status/diff/log/show).
 - Belum ada installer native, auto-update, atau telemetry.
-- **Velanawa 1.4.x berjalan di atas biner Rust.** Paket npm membawa
+- **Velanawa 1.5.x berjalan di atas biner Rust.** Paket npm membawa
   `npm/bin/<os>-<arch>/velanawa` dan launcher Node hanya meneruskan argumen,
   stdio, dan exit code. Semua perintah CLI, sesi interaktif, MCP, skill, dan
-  sidik session sudah diporting; paritas keluaran Node vs Rust diuji
-  `npm run parity` (44 kasus). Implementasi Node/TypeScript lama tetap ada di
-  repo untuk pembanding dan dijadwalkan pindah ke paket terpisah. Detail
-  checklist ada di [docs/migration-rust.md](docs/migration-rust.md).
+  sidik session sudah diporting. Implementasi Node/TypeScript lama sudah
+  dihapus dari repo ini; satu-satunya sumber kebenaran sekarang `rust/`.
 
 ## Lisensi
 

@@ -48,9 +48,8 @@ impl McpConfigStore {
             }
         };
 
-        let parsed: Value = serde_json::from_str(&raw).map_err(|_| {
-            McpError::new("ERR_MCP_CONFIG_MALFORMED", "mcp.json bukan JSON valid.")
-        })?;
+        let parsed: Value = serde_json::from_str(&raw)
+            .map_err(|_| McpError::new("ERR_MCP_CONFIG_MALFORMED", "mcp.json bukan JSON valid."))?;
 
         parse_config(&parsed)
             .map_err(|error| McpError::new("ERR_MCP_CONFIG_MALFORMED", error.message))

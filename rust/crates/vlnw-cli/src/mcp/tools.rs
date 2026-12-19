@@ -284,11 +284,7 @@ mod tests {
     fn tool_ask_terdaftar_sebagai_external() {
         let mut registry = ToolRegistry::new();
         let server = server("srv", McpPermission::Ask);
-        let client = Arc::new(McpStdioClient::new(
-            server.clone(),
-            ".",
-            Default::default(),
-        ));
+        let client = Arc::new(McpStdioClient::new(server.clone(), ".", Default::default()));
         let registration = register_mcp_tools(&mut registry, &server, client, &[tool("cari")]);
         assert_eq!(
             registration.registered,

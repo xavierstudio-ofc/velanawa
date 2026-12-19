@@ -415,17 +415,32 @@ mod tests {
                     "deskripsi",
                     json!({"type": "object"}),
                     ToolPermission::Read,
-                    |_, _| Box::pin(async { Ok(ToolOutcome { output: String::new(), is_error: false }) }),
+                    |_, _| {
+                        Box::pin(async {
+                            Ok(ToolOutcome {
+                                output: String::new(),
+                                is_error: false,
+                            })
+                        })
+                    },
                 ))
                 .unwrap();
         }
 
         let explorer = restrict_tools_for_profile(&parent, "explorer");
-        let names: Vec<&str> = explorer.list().iter().map(|tool| tool.name.as_str()).collect();
+        let names: Vec<&str> = explorer
+            .list()
+            .iter()
+            .map(|tool| tool.name.as_str())
+            .collect();
         assert_eq!(names, vec!["read_file"]);
 
         let reviewer = restrict_tools_for_profile(&parent, "reviewer");
-        let names: Vec<&str> = reviewer.list().iter().map(|tool| tool.name.as_str()).collect();
+        let names: Vec<&str> = reviewer
+            .list()
+            .iter()
+            .map(|tool| tool.name.as_str())
+            .collect();
         assert_eq!(names, vec!["read_file"]);
     }
 }

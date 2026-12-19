@@ -112,10 +112,7 @@ fn enforce_transport(url: &Url, options: UrlPolicyOptions) -> Result<(), Provide
 
 /// Memeriksa IP literal pada URL. Metadata cloud selalu ditolak, termasuk saat
 /// `allow_private_network` aktif.
-pub fn assert_host_allowed(
-    hostname: &str,
-    options: UrlPolicyOptions,
-) -> Result<(), ProviderError> {
+pub fn assert_host_allowed(hostname: &str, options: UrlPolicyOptions) -> Result<(), ProviderError> {
     let host = strip_brackets(hostname);
 
     if is_metadata_address(host) {
@@ -140,10 +137,7 @@ pub fn assert_host_allowed(
 }
 
 /// Memvalidasi `baseUrl` provider; URL tanpa trailing slash.
-pub fn validate_base_url(
-    raw: &str,
-    options: UrlPolicyOptions,
-) -> Result<Url, ProviderError> {
+pub fn validate_base_url(raw: &str, options: UrlPolicyOptions) -> Result<Url, ProviderError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(invalid("baseUrl tidak boleh kosong."));
@@ -169,10 +163,7 @@ pub fn validate_base_url(
 }
 
 /// Validasi URL redirect; query boleh, credential tidak.
-pub fn validate_redirect_url(
-    raw: &str,
-    options: UrlPolicyOptions,
-) -> Result<Url, ProviderError> {
+pub fn validate_redirect_url(raw: &str, options: UrlPolicyOptions) -> Result<Url, ProviderError> {
     let url = Url::parse(raw).map_err(|_| invalid("URL tidak valid."))?;
 
     if !url.username().is_empty() || url.password().is_some() {
@@ -189,9 +180,8 @@ pub fn validate_redirect_url(
         ));
     }
 
-    enforce_transport(&url, options).map_err(|error| {
-        ProviderError::new(Category::BadRequest, error.message)
-    })?;
+    enforce_transport(&url, options)
+        .map_err(|error| ProviderError::new(Category::BadRequest, error.message))?;
 
     let host = strip_brackets(url.host_str().unwrap_or_default());
     if host.parse::<std::net::IpAddr>().is_ok()
@@ -310,7 +300,10 @@ mod tests {
             "https://169.254.169.254/latest",
             "https://100.100.100.200/v1",
         ] {
-            assert!(validate_base_url(url, allowed).is_err(), "{url} harus ditolak");
+            assert!(
+                validate_base_url(url, allowed).is_err(),
+                "{url} harus ditolak"
+            );
         }
     }
 

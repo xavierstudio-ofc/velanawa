@@ -30,7 +30,10 @@ impl Registry {
     }
 
     pub fn find(&self, id: &str) -> Option<&ProviderConfig> {
-        self.config.providers.iter().find(|provider| provider.id == id)
+        self.config
+            .providers
+            .iter()
+            .find(|provider| provider.id == id)
     }
 
     pub fn get(&self, id: &str) -> Result<&ProviderConfig> {
@@ -88,7 +91,10 @@ impl Registry {
         {
             config.default_model = None;
         }
-        config.routing.fallback.retain(|entry| entry.provider_id != id);
+        config
+            .routing
+            .fallback
+            .retain(|entry| entry.provider_id != id);
 
         self.persist(config)?;
         Ok(provider)
@@ -157,7 +163,11 @@ impl Registry {
                 )
             })?;
 
-            if !provider.models.iter().any(|model| model.id == entry.model_id) {
+            if !provider
+                .models
+                .iter()
+                .any(|model| model.id == entry.model_id)
+            {
                 let model_id = entry.model_id.clone();
                 self.add_model(
                     &entry.provider_id,
@@ -280,7 +290,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(entries[0].priority, 1);
-        assert!(registry.get("lokal").unwrap().models.iter().any(|model| model.id == "model-b"));
+        assert!(registry
+            .get("lokal")
+            .unwrap()
+            .models
+            .iter()
+            .any(|model| model.id == "model-b"));
         let _ = std::fs::remove_dir_all(&registry.store.config_dir);
     }
 

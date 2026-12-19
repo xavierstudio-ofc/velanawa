@@ -16,11 +16,9 @@ use crate::provider::http::{
 };
 use crate::provider::redact::Redactor;
 use crate::provider::sse::{self, Pending, SseEvent, Utf8Stream};
-use crate::provider::{
-    parse_arguments, Calls, Event, Request, Role, StopReason, ToolSpec,
-};
 use crate::provider::url_policy::join_endpoint;
 use crate::provider::AdapterContext;
+use crate::provider::{parse_arguments, Calls, Event, Request, Role, StopReason, ToolSpec};
 
 impl AdapterContext {
     fn openai_request(&self, url: reqwest::Url, method: Method) -> HttpRequest {
@@ -171,8 +169,8 @@ fn stream_single(
     request: &Request,
     on_event: &mut dyn FnMut(Event),
 ) -> Result<(), ProviderError> {
-    let payload: Value =
-        serde_json::from_str(text).map_err(|error| malformed("chat.completions", &error.to_string()))?;
+    let payload: Value = serde_json::from_str(text)
+        .map_err(|error| malformed("chat.completions", &error.to_string()))?;
     let Some(payload) = payload.as_object() else {
         return Err(ProviderError::new(
             Category::MalformedResponse,
@@ -186,7 +184,9 @@ fn stream_single(
             .to_string(),
     });
 
-    let choice = as_array(payload.get("choices")).first().and_then(|value| value.as_object());
+    let choice = as_array(payload.get("choices"))
+        .first()
+        .and_then(|value| value.as_object());
     let message = as_record(choice.and_then(|choice| choice.get("message")));
 
     if let Some(content) = as_str(message.and_then(|message| message.get("content"))) {
@@ -271,8 +271,9 @@ async fn stream_sse(
         } else {
             match stream.next().await {
                 Some(chunk) => {
-                    let chunk = chunk
-                        .map_err(|error| ProviderError::new(Category::StreamInterrupted, error.to_string()))?;
+                    let chunk = chunk.map_err(|error| {
+                        ProviderError::new(Category::StreamInterrupted, error.to_string())
+                    })?;
                     received += chunk.len();
                     sse::guard_bytes(received, max_bytes)?;
                     sse::feed(&mut pending, &mut buffer, &mut decoder, &chunk, &mut events);
@@ -297,7 +298,9 @@ async fn stream_sse(
                 continue;
             };
 
-            let choice = as_array(payload.get("choices")).first().and_then(|v| v.as_object());
+            let choice = as_array(payload.get("choices"))
+                .first()
+                .and_then(|v| v.as_object());
             let delta = as_record(choice.and_then(|choice| choice.get("delta")));
 
             if let Some(content) = as_str(delta.and_then(|delta| delta.get("content"))) {
@@ -309,7 +312,9 @@ async fn stream_sse(
             }
 
             for raw in as_array(delta.and_then(|delta| delta.get("tool_calls"))) {
-                let Some(call) = raw.as_object() else { continue };
+                let Some(call) = raw.as_object() else {
+                    continue;
+                };
                 let index = as_u64(call.get("index")).unwrap_or(0);
                 let function = as_record(call.get("function"));
                 let id = as_str(call.get("id"))
@@ -318,8 +323,8 @@ async fn stream_sse(
                 let name = as_str(function.and_then(|function| function.get("name")))
                     .unwrap_or("unknown")
                     .to_string();
-                let delta_arguments = as_str(function.and_then(|function| function.get("arguments")))
-                    .unwrap_or("");
+                let delta_arguments =
+                    as_str(function.and_then(|function| function.get("arguments"))).unwrap_or("");
 
                 if calls.touch(index, &id, &name) {
                     on_event(Event::ToolCallStart {
@@ -500,7 +505,10 @@ mod tests {
             }],
         );
         let body = build_body(&request, false);
-        assert_eq!(body["messages"][0]["tool_calls"][0]["type"], json!("function"));
+        assert_eq!(
+            body["messages"][0]["tool_calls"][0]["type"],
+            json!("function")
+        );
         assert_eq!(
             body["messages"][0]["tool_calls"][0]["function"]["name"],
             json!("read_file")
@@ -522,7 +530,10 @@ mod tests {
         };
 
         let built = context.openai_headers();
-        assert_eq!(built.get("authorization").map(String::as_str), Some("Bearer kunci-asli"));
+        assert_eq!(
+            built.get("authorization").map(String::as_str),
+            Some("Bearer kunci-asli")
+        );
         assert_eq!(built.get("x-judul").map(String::as_str), Some("uji"));
     }
 
@@ -547,8 +558,20 @@ mod tests {
         assert!(matches!(events[0], Event::MessageStart { .. }));
         assert!(matches!(&events[1], Event::TextDelta { text } if text == "halo"));
         assert!(matches!(&events[2], Event::ToolCallStart { name, .. } if name == "read_file"));
-        assert!(matches!(&events[3], Event::ToolCallEnd { parsed_arguments: Some(_), .. }));
-        assert!(matches!(&events[4], Event::Usage { input_tokens: Some(3), .. }));
+        assert!(matches!(
+            &events[3],
+            Event::ToolCallEnd {
+                parsed_arguments: Some(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &events[4],
+            Event::Usage {
+                input_tokens: Some(3),
+                ..
+            }
+        ));
         assert!(matches!(
             events[5],
             Event::MessageEnd {

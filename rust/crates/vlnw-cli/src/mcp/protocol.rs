@@ -1,4 +1,4 @@
-﻿// Â© 2026 Velanawa Â· Dibuat oleh Xavier Â· MIT License Â· VLNW-XVR-20261214
+// Â© 2026 Velanawa Â· Dibuat oleh Xavier Â· MIT License Â· VLNW-XVR-20261214
 
 //! Validasi protokol MCP \`2025-06-18\` dan sanitasi data dari server.
 //!
@@ -140,7 +140,9 @@ pub fn parse_tools_list_page(raw: &Value) -> Result<McpToolsListPage, McpError> 
     };
 
     let Some(tools) = object.get("tools").and_then(Value::as_array) else {
-        return Err(protocol_error("hasil tools/list tidak memiliki array tools"));
+        return Err(protocol_error(
+            "hasil tools/list tidak memiliki array tools",
+        ));
     };
     if tools.len() > MAX_TOOLS_PER_PAGE {
         return Err(protocol_error(&format!(
@@ -322,7 +324,11 @@ fn sanitize_schema_node(
         let value = match additional {
             Value::Bool(_) => additional.clone(),
             Value::Object(_) => sanitize_schema_node(additional, depth + 1, state)?,
-            _ => return Err(schema_error("additionalProperties harus boolean atau schema")),
+            _ => {
+                return Err(schema_error(
+                    "additionalProperties harus boolean atau schema",
+                ))
+            }
         };
         out.insert("additionalProperties".into(), value);
     }
@@ -675,7 +681,10 @@ pub fn format_tool_call_result(
                 }
             }
             other => {
-                parts.push(format!("[konten {} tidak didukung]", clean_text(other, 100)));
+                parts.push(format!(
+                    "[konten {} tidak didukung]",
+                    clean_text(other, 100)
+                ));
             }
         }
     }
@@ -689,11 +698,11 @@ pub fn format_tool_call_result(
     }
 
     let joined = parts.join("\n");
-    let output = truncate(redact(sanitize(&joined).trim(), secrets).trim(), MAX_OUTPUT_CHARS);
-    Ok(McpToolCallOutcome {
-        output,
-        is_error,
-    })
+    let output = truncate(
+        redact(sanitize(&joined).trim(), secrets).trim(),
+        MAX_OUTPUT_CHARS,
+    );
+    Ok(McpToolCallOutcome { output, is_error })
 }
 
 #[cfg(test)]
@@ -718,8 +727,14 @@ mod tests {
 
     #[test]
     fn nama_tool_dinormalisasi() {
-        assert_eq!(mcp_tool_name("github", "list_repos", false), "mcp_github_list_repos");
-        assert_eq!(mcp_tool_name("Git Hub", "List Repos!", false), "mcp_git_hub_list_repos");
+        assert_eq!(
+            mcp_tool_name("github", "list_repos", false),
+            "mcp_github_list_repos"
+        );
+        assert_eq!(
+            mcp_tool_name("Git Hub", "List Repos!", false),
+            "mcp_git_hub_list_repos"
+        );
         assert_eq!(mcp_tool_name("", "", false), "mcp_server_tool");
     }
 
@@ -812,7 +827,10 @@ mod tests {
     #[test]
     fn tool_tidak_valid_ditolak_tapi_bisa_dideskripsikan() {
         let raw = json!({ "name": "nama tool", "inputSchema": { "type": "object" } });
-        assert_eq!(error_of(parse_discovered_tool(&raw)).code, "ERR_MCP_TOOL_INVALID");
+        assert_eq!(
+            error_of(parse_discovered_tool(&raw)).code,
+            "ERR_MCP_TOOL_INVALID"
+        );
         assert_eq!(describe_rejected_tool(&raw), "nama tool");
         assert_eq!(describe_rejected_tool(&json!({})), "(tanpa nama)");
     }
@@ -833,8 +851,12 @@ mod tests {
         assert!(outcome.is_error);
         assert!(outcome.output.contains("[REDACTED]"), "{}", outcome.output);
         assert!(outcome.output.contains("konten image image/png: 3 byte"));
-        assert!(outcome.output.contains("[tautan resource: berkas <file:///tmp/x>]"));
-        assert!(outcome.output.contains("[resource tertanam file:///b (video/mp4) tanpa teks]"));
+        assert!(outcome
+            .output
+            .contains("[tautan resource: berkas <file:///tmp/x>]"));
+        assert!(outcome
+            .output
+            .contains("[resource tertanam file:///b (video/mp4) tanpa teks]"));
         assert!(outcome.output.contains("[konten aneh tidak didukung]"));
     }
 

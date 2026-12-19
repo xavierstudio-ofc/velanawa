@@ -108,9 +108,13 @@ fn base_paths(platform: Platform, env: &EnvMap, home: &Path) -> AppPaths {
         }
         Platform::Linux => {
             let xdg = |variable: &str, fallback: &[&str]| {
-                read_env(env, variable).map(PathBuf::from).unwrap_or_else(|| {
-                    fallback.iter().fold(home.to_path_buf(), |path, part| path.join(part))
-                })
+                read_env(env, variable)
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| {
+                        fallback
+                            .iter()
+                            .fold(home.to_path_buf(), |path, part| path.join(part))
+                    })
             };
 
             AppPaths {
@@ -239,9 +243,15 @@ mod tests {
         let home = Path::new("/home/xavier");
         let paths = resolve_with(Platform::Linux, &env(&[]), home).unwrap();
         assert_eq!(paths.config_dir, Path::new("/home/xavier/.config/velanawa"));
-        assert_eq!(paths.data_dir, Path::new("/home/xavier/.local/share/velanawa"));
+        assert_eq!(
+            paths.data_dir,
+            Path::new("/home/xavier/.local/share/velanawa")
+        );
         assert_eq!(paths.cache_dir, Path::new("/home/xavier/.cache/velanawa"));
-        assert_eq!(paths.log_dir, Path::new("/home/xavier/.local/state/velanawa"));
+        assert_eq!(
+            paths.log_dir,
+            Path::new("/home/xavier/.local/state/velanawa")
+        );
     }
 
     #[test]
@@ -285,16 +295,27 @@ mod tests {
             paths.config_dir,
             Path::new("/Users/xavier/Library/Application Support/Velanawa")
         );
-        assert_eq!(paths.cache_dir, Path::new("/Users/xavier/Library/Caches/Velanawa"));
+        assert_eq!(
+            paths.cache_dir,
+            Path::new("/Users/xavier/Library/Caches/Velanawa")
+        );
     }
 
     #[test]
     fn override_absolut_dipakai() {
-        let value = if cfg!(windows) { r"C:\vlnw\cfg" } else { "/vlnw/cfg" };
+        let value = if cfg!(windows) {
+            r"C:\vlnw\cfg"
+        } else {
+            "/vlnw/cfg"
+        };
         let paths = resolve_with(
             Platform::current(),
             &env(&[(OVERRIDE_CONFIG_DIR, value)]),
-            Path::new(if cfg!(windows) { r"C:\Users\x" } else { "/home/x" }),
+            Path::new(if cfg!(windows) {
+                r"C:\Users\x"
+            } else {
+                "/home/x"
+            }),
         )
         .unwrap();
         assert_eq!(paths.config_dir, Path::new(value));

@@ -147,10 +147,7 @@ impl McpManager {
         {
             on_notice(McpNotice {
                 level: NoticeLevel::Warning,
-                message: format!(
-                    "Server MCP \"{}\" sudah terhubung.",
-                    sanitize(&server.id)
-                ),
+                message: format!("Server MCP \"{}\" sudah terhubung.", sanitize(&server.id)),
             });
             return None;
         }
@@ -253,7 +250,10 @@ impl McpManager {
                     message: format!(
                         "Server MCP \"{}\" gagal dihubungkan: {}",
                         sanitize(&server.id),
-                        sanitize(&truncate(&format!("{}: {}", error.code, error.message), 400))
+                        sanitize(&truncate(
+                            &format!("{}: {}", error.code, error.message),
+                            400
+                        ))
                     ),
                 });
                 None
@@ -266,7 +266,14 @@ impl McpManager {
         registry: &mut ToolRegistry,
         server: &McpServerConfig,
         client: Arc<McpStdioClient>,
-    ) -> Result<(crate::mcp::McpInitializeResult, McpToolDiscovery, crate::mcp::tools::McpToolRegistration), McpError> {
+    ) -> Result<
+        (
+            crate::mcp::McpInitializeResult,
+            McpToolDiscovery,
+            crate::mcp::tools::McpToolRegistration,
+        ),
+        McpError,
+    > {
         let init = client.connect().await?;
         let discovery = client.list_tools().await?;
         let registration =
@@ -311,9 +318,7 @@ mod tests {
     #[test]
     fn sumber_tidak_memuat_env() {
         let mut config = server("srv", McpPermission::Ask, true);
-        config
-            .env
-            .insert("TOKEN".into(), "env:RAHASIA".into());
+        config.env.insert("TOKEN".into(), "env:RAHASIA".into());
         let source = describe_mcp_source(&config);
         assert_eq!(source, "node server.js");
         assert!(!source.contains("RAHASIA"));
@@ -373,7 +378,11 @@ mod tests {
 
         assert!(summary.is_none());
         assert_eq!(notices.len(), 1);
-        assert!(notices[0].message.contains("gagal dihubungkan"), "{}", notices[0].message);
+        assert!(
+            notices[0].message.contains("gagal dihubungkan"),
+            "{}",
+            notices[0].message
+        );
         assert!(registry.is_empty());
     }
 }

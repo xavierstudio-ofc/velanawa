@@ -30,8 +30,7 @@ pub fn detect_schema_version(raw: &Value) -> u64 {
 fn migrate_from_zero(config: &Map<String, Value>) -> Map<String, Value> {
     let mut next = config.clone();
     next.insert("schemaVersion".into(), Value::from(1u64));
-    next.entry("defaultModel")
-        .or_insert(Value::Null);
+    next.entry("defaultModel").or_insert(Value::Null);
     if !next.get("providers").is_some_and(Value::is_array) {
         next.insert("providers".into(), Value::Array(Vec::new()));
     }

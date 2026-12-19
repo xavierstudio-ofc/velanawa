@@ -1,4 +1,4 @@
-﻿// Â© 2026 Velanawa Â· Dibuat oleh Xavier Â· MIT License Â· VLNW-XVR-20261214
+// Â© 2026 Velanawa Â· Dibuat oleh Xavier Â· MIT License Â· VLNW-XVR-20261214
 
 //! Client MCP transport stdio (protokol `2025-06-18`).
 //!
@@ -194,7 +194,10 @@ struct Shared {
 
 impl Shared {
     fn is_inactive(&self) -> bool {
-        matches!(self.state.load(Ordering::SeqCst), STATE_CLOSING | STATE_CLOSED)
+        matches!(
+            self.state.load(Ordering::SeqCst),
+            STATE_CLOSING | STATE_CLOSED
+        )
     }
 
     fn set_state(&self, state: u8) {
@@ -342,7 +345,8 @@ impl McpStdioClient {
             ));
         }
 
-        self.send_notification("notifications/initialized", None).await;
+        self.send_notification("notifications/initialized", None)
+            .await;
         self.shared.set_state(STATE_READY);
 
         Ok(init)
@@ -494,10 +498,7 @@ impl McpStdioClient {
                 self.shared
                     .fail_all(McpError::new(
                         "ERR_MCP_DISCONNECTED",
-                        format!(
-                            "Koneksi ke server MCP \"{}\" ditutup.",
-                            self.server.id
-                        ),
+                        format!("Koneksi ke server MCP \"{}\" ditutup.", self.server.id),
                     ))
                     .await;
                 self.terminate_child().await;
@@ -509,28 +510,26 @@ impl McpStdioClient {
 }
 
 impl McpStdioClient {
-    fn terminate_child(&self) -> impl std::future::Future<Output = ()> + '_ {
-        async move {
-            let pid = self.pid();
-            if pid.is_none() || self.shared.exited.load(Ordering::SeqCst) {
-                self.shared.exited.store(true, Ordering::SeqCst);
-                return;
-            }
-
-            {
-                let mut guard = self.shared.stdin.lock().await;
-                *guard = None;
-            }
-
-            if self.wait_for_exit(self.shutdown_grace_ms).await {
-                return;
-            }
-
-            if let Some(pid) = pid {
-                kill_tree(pid);
-            }
-            self.wait_for_exit(self.shutdown_grace_ms).await;
+    async fn terminate_child(&self) {
+        let pid = self.pid();
+        if pid.is_none() || self.shared.exited.load(Ordering::SeqCst) {
+            self.shared.exited.store(true, Ordering::SeqCst);
+            return;
         }
+
+        {
+            let mut guard = self.shared.stdin.lock().await;
+            *guard = None;
+        }
+
+        if self.wait_for_exit(self.shutdown_grace_ms).await {
+            return;
+        }
+
+        if let Some(pid) = pid {
+            kill_tree(pid);
+        }
+        self.wait_for_exit(self.shutdown_grace_ms).await;
     }
 
     async fn wait_for_exit(&self, timeout_ms: u64) -> bool {
@@ -791,7 +790,10 @@ async fn read_stdout(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
             continue;
         }
 
-        while line.last().is_some_and(|byte| *byte == b'\n' || *byte == b'\r') {
+        while line
+            .last()
+            .is_some_and(|byte| *byte == b'\n' || *byte == b'\r')
+        {
             line.pop();
         }
         if line.is_empty() {
@@ -800,10 +802,7 @@ async fn read_stdout(shared: Arc<Shared>, stdout: tokio::process::ChildStdout) {
         if line.len() > shared.max_message_bytes {
             protocol_failure(
                 &shared,
-                &format!(
-                    "baris pesan melebihi {} byte",
-                    shared.max_message_bytes
-                ),
+                &format!("baris pesan melebihi {} byte", shared.max_message_bytes),
             )
             .await;
             return;
@@ -830,10 +829,7 @@ async fn read_stderr(shared: Arc<Shared>, stderr: tokio::process::ChildStderr, l
                     guard.push_str(&String::from_utf8_lossy(&buffer[..count]));
                     let chars = guard.chars().count();
                     if chars > limit {
-                        let keep: String = guard
-                            .chars()
-                            .skip(chars - limit)
-                            .collect();
+                        let keep: String = guard.chars().skip(chars - limit).collect();
                         *guard = keep;
                     }
                 }
@@ -907,10 +903,7 @@ async fn handle_line(shared: &Arc<Shared>, line: &str) {
     };
 
     if let Some(error) = object.get("error").filter(|value| is_record(value)) {
-        let rpc_code = error
-            .get("code")
-            .and_then(Value::as_i64)
-            .unwrap_or(-32603);
+        let rpc_code = error.get("code").and_then(Value::as_i64).unwrap_or(-32603);
         let raw_message = error
             .get("message")
             .and_then(Value::as_str)
