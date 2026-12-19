@@ -7,6 +7,21 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.7.1] — 2026-12-19
+
+### Ditambahkan
+
+- **Provider otomatis dari environment.** Kalau `config.json` belum ada dan salah
+  satu API key sudah diset (`DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`,
+  `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `MISTRAL_API_KEY`,
+  `XAI_API_KEY`, `GEMINI_API_KEY`, `NINE_ROUTER_API_KEY`), sesi pertama langsung
+  siap: provider didaftarkan, model diambil dari endpoint, model default dipilih.
+  Discovery berjalan sebelum config ditulis, jadi endpoint yang gagal tidak
+  meninggalkan config setengah jadi.
+- **`/auto on|off`** — approval otomatis untuk `run_shell`, `git_write`, dan
+  `network` selama path tetap di dalam workspace. `delete_file` tetap meminta
+  ketik-ulang path, `external` dan `secret` tetap ditolak.
+
 ## [1.7.0] — 2026-12-19
 
 ### Ditambahkan

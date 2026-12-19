@@ -54,7 +54,21 @@ velanawa --version
 
 ## Mulai dalam 5 menit
 
-Cara tercepat: buka `velanawa`, lalu ketik `/connect`.
+Cara tercepat: set API key, lalu jalankan `velanawa`.
+
+```bash
+export DEEPSEEK_API_KEY=...   # PowerShell: $env:DEEPSEEK_API_KEY="..."
+velanawa
+```
+
+Kalau belum ada `config.json` dan salah satu key sudah ada di environment
+(`DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`,
+`OPENROUTER_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `GEMINI_API_KEY`,
+`NINE_ROUTER_API_KEY`), Velanawa mendaftarkan provider itu, mengambil daftar
+model, dan memilih model default — tanpa perintah setup. Key tidak pernah ditulis
+ke disk; config hanya menyimpan nama variabelnya.
+
+Belum punya key di environment? Buka `velanawa`, lalu ketik `/connect`.
 
 ```text
 >>> /connect
@@ -67,6 +81,10 @@ Endpoint tersedia
 ```text
 >>> /connect deepseek
 ```
+
+Setelah sesi berjalan, `/auto on` membuat `run_shell` dan `git_write` di dalam
+workspace berjalan tanpa prompt; `delete_file` tetap meminta ketik-ulang path,
+dan akses di luar workspace/secret tetap ditolak.
 
 Velanawa mendaftarkan endpoint, mengambil daftar model dari endpoint itu,
 memilih model default, dan meminta API key sekali bila variabel environment-nya
@@ -189,6 +207,7 @@ Semua perintah menerima `--json` untuk otomasi.
 /agent    build|plan|lead|...   /sidebar  sessions | agents
 /attach   lampirkan file        /detach   hapus semua lampiran
 /sessions daftar sesi          /exit     keluar
+/auto     approval otomatis di dalam workspace
 /update   cek & pasang versi terbaru dari npm
 ```
 

@@ -45,7 +45,7 @@ use crate::ui::tui::{sidebar_width, Tui, TuiContext, TuiHandle};
 use crate::ui::usage::{format_usage, UsageSummary};
 
 /// Perintah lokal yang benar-benar tersedia (paritas `LOCAL_COMMANDS`).
-pub const LOCAL_COMMANDS: [(&str, &str); 20] = [
+pub const LOCAL_COMMANDS: [(&str, &str); 21] = [
     ("/help", "tampilkan bantuan ini"),
     ("/about", "identitas, versi, lisensi, dan lokasi data"),
     ("/version", "versi dan notice kepemilikan"),
@@ -79,6 +79,10 @@ pub const LOCAL_COMMANDS: [(&str, &str); 20] = [
         "cek versi terbaru dan pasang lewat npm bila tersedia",
     ),
     ("/clear", "bersihkan layar"),
+    (
+        "/auto",
+        "approval otomatis di dalam workspace (aman: luar workspace & secret tetap ditanya)",
+    ),
     ("/exit", "keluar (alias: /quit)"),
     ("/quit", "keluar (alias: /exit)"),
 ];
@@ -130,6 +134,9 @@ struct Session {
     attachments: Vec<Attachment>,
     effort: EffortLevel,
     mode: AgentMode,
+    /// Approval otomatis untuk aksi di dalam workspace (shell/git-write/delete).
+    /// Path di luar workspace dan akses secret tetap mengikuti policy.
+    auto_approve: bool,
     agent: AgentRole,
     sidebar: SidebarPage,
     active: Option<ActiveModel>,
@@ -153,6 +160,83 @@ fn ensure_workspace(workspace: &Path) -> Result<(), String> {
         "Workspace tidak dapat diakses: {}",
         sanitize(&workspace.to_string_lossy())
     ))
+}
+
+/// Menit pertama tanpa konfigurasi: pakai API key yang sudah ada di environment
+/// sehingga `velanawa` langsung bisa dipakai tanpa `provider add` + `model use`.
+///
+/// Mengembalikan label `provider/model` yang dipilih bila berhasil.
+/// Preset pertama yang variabel environment-nya terisi. Dipisah agar bisa
+/// diuji tanpa menyentuh environment proses.
+fn preset_from_env(
+    presets: &[presets::Preset],
+    value_of: impl Fn(&str) -> Option<String>,
+) -> Option<&presets::Preset> {
+    presets.iter().find(|preset| {
+        !preset.env.is_empty()
+            && value_of(preset.env)
+                .map(|value| !value.trim().is_empty())
+                .unwrap_or(false)
+    })
+}
+
+/// Override policy untuk mode auto: aksi yang tetap terkurung di dalam
+/// workspace. `External`/`Secret` dan `Delete` sengaja tidak ikut — hapus file
+/// tetap butuh ketik-ulang path karena tidak bisa dibatalkan.
+fn auto_policy_overrides() -> [(ToolPermission, PolicyAction); 3] {
+    [
+        (ToolPermission::Shell, PolicyAction::Allow),
+        (ToolPermission::GitWrite, PolicyAction::Allow),
+        (ToolPermission::Network, PolicyAction::Allow),
+    ]
+}
+
+fn bootstrap_provider(paths: &crate::paths::AppPaths) -> Option<String> {
+    let preset = preset_from_env(presets::PRESETS, |name| std::env::var(name).ok())?;
+
+    let mut registry = Registry::load(ConfigStore::new(&paths.config_dir)).ok()?;
+    if registry.find(preset.id).is_some() {
+        return None;
+    }
+
+    let provider = crate::config::ProviderConfig {
+        id: preset.id.to_string(),
+        name: preset.name.to_string(),
+        protocol: preset.protocol,
+        base_url: preset.base_url.to_string(),
+        api_key_ref: format!("env:{}", preset.env),
+        headers: Default::default(),
+        // Batas pendek: startup tidak boleh menggantung bila endpoint lambat.
+        timeout_ms: 8_000,
+        models: Vec::new(),
+        enabled: true,
+        allow_insecure_http: preset.allow_insecure_http,
+        allow_private_network: preset.allow_insecure_http,
+    };
+
+    // Discovery SEBELUM menyimpan: provider yang tidak bisa dipakai tidak
+    // boleh meninggalkan config setengah jadi.
+    let found = AdapterContext::from_provider(&provider)
+        .ok()
+        .and_then(|context| {
+            block_on(async {
+                match Adapter::for_protocol(provider.protocol) {
+                    Adapter::OpenAi => crate::provider::openai::list_models(&context).await,
+                    Adapter::Anthropic => crate::provider::anthropic::list_models(&context).await,
+                }
+            })
+            .ok()
+            .flatten()
+        })
+        .unwrap_or_default();
+    let first = found.first()?.id.clone();
+
+    let stored = registry.add(provider).ok()?;
+    for model in &found {
+        let _ = registry.add_model(&stored.id, model.clone());
+    }
+    registry.set_default_model(&stored.id, &first).ok()?;
+    Some(format!("{}/{}", stored.id, first))
 }
 
 /// Titik masuk sesi interaktif.
@@ -180,6 +264,13 @@ pub fn run(
     let stdout_is_tty = crate::output::stdout_is_tty();
     let interactive = stdin_is_tty && stdout_is_tty;
     let columns = crate::commands::columns();
+    // Belum ada config sama sekali: pakai API key yang sudah ada di environment
+    // supaya sesi pertama langsung jalan tanpa dua perintah setup.
+    let bootstrap = if interactive && !ConfigStore::new(&paths.config_dir).exists() {
+        bootstrap_provider(paths)
+    } else {
+        None
+    };
     let summary = ProviderSummary::load(&paths.config_dir);
 
     // Muat sesi dan validasi skill SEBELUM layar penuh dibuka supaya kegagalan
@@ -301,6 +392,12 @@ pub fn run(
         crate::output::line(line);
     }
     prelude.clear();
+    if let Some(label) = &bootstrap {
+        crate::output::line(&theme.dim(&format!(
+            "Provider terdeteksi otomatis dari environment: {}. Ubah dengan /connect.",
+            sanitize(label)
+        )));
+    }
 
     let board = Arc::new(Mutex::new(TaskBoard::new()));
     let tools = match build_tools(&workspace, &paths.config_dir, &board) {
@@ -337,6 +434,7 @@ pub fn run(
         attachments: Vec::new(),
         effort: DEFAULT_EFFORT,
         mode: DEFAULT_AGENT_MODE,
+        auto_approve: false,
         agent: AgentRole::Build,
         sidebar: SidebarPage::Sessions,
         active: None,
@@ -1037,6 +1135,11 @@ fn handle_line(state: &mut Session, raw_line: &str) -> Outcome {
         return Outcome::Continue;
     }
 
+    if lower == "/auto" || lower.starts_with("/auto ") {
+        handle_auto(state, line);
+        return Outcome::Continue;
+    }
+
     if lower == "/sidebar" || lower.starts_with("/sidebar ") {
         handle_sidebar(state, line);
         return Outcome::Continue;
@@ -1420,6 +1523,54 @@ fn handle_mode(state: &mut Session, line: &str) {
             String::new()
         }
     ));
+}
+
+fn handle_auto(state: &mut Session, line: &str) {
+    let requested = line.split_whitespace().nth(1).map(str::to_string);
+
+    let Some(requested) = requested else {
+        crate::output::line(&format!(
+            "{}: {}{}",
+            state.theme.bold("Approval otomatis"),
+            if state.auto_approve {
+                "aktif"
+            } else {
+                "nonaktif"
+            },
+            state.theme.dim(" · ubah: /auto on | /auto off")
+        ));
+        return;
+    };
+
+    let enabled = match requested.to_lowercase().as_str() {
+        "on" | "ya" | "yes" | "true" => true,
+        "off" | "tidak" | "no" | "false" => false,
+        other => {
+            crate::output::error_line(&format!(
+                "{}: {} (pakai on atau off)",
+                state.theme.paint(Color::Error, "Nilai tidak dikenal"),
+                sanitize(other)
+            ));
+            return;
+        }
+    };
+
+    state.auto_approve = enabled;
+    if enabled {
+        crate::output::line(&state.theme.paint(
+            Color::Warning,
+            "Approval otomatis aktif: shell dan git-write di dalam workspace langsung dijalankan tanpa bertanya.",
+        ));
+        crate::output::line(&state.theme.dim(
+            "  Path dipaksa relatif ke workspace; hapus file, tool eksternal, dan secret tetap butuh persetujuan/ditolak.",
+        ));
+    } else {
+        crate::output::line(&format!(
+            "{}: nonaktif{}",
+            state.theme.paint(Color::Success, "Approval otomatis"),
+            state.theme.dim(" (aksi berisiko kembali bertanya)")
+        ));
+    }
 }
 
 fn handle_agent(state: &mut Session, line: &str) {
@@ -2067,6 +2218,11 @@ fn run_instruction(state: &mut Session, line: &str) {
     }
     if state.mode == AgentMode::Plan {
         overrides.extend(PLAN_MODE_POLICY);
+    } else if state.auto_approve {
+        // Mode auto: aksi yang tetap terkurung di dalam workspace disetujui
+        // tanpa prompt. Path sudah dipaksa berada di workspace oleh
+        // Workspace::resolve; External/Secret tetap memakai policy default.
+        overrides.extend(auto_policy_overrides());
     }
     let policy = PolicyEngine::with_overrides(&overrides);
 
@@ -2617,5 +2773,42 @@ mod tests {
             Some("ollama")
         );
         assert!(presets::find("tidak-ada").is_none());
+    }
+
+    #[test]
+    fn preset_dipilih_dari_env_yang_terisi() {
+        let preset = preset_from_env(presets::PRESETS, |name| match name {
+            "OPENAI_API_KEY" => Some("  ".into()),
+            "ANTHROPIC_API_KEY" => Some("sk-ant".into()),
+            _ => None,
+        })
+        .expect("harus memilih preset yang env-nya terisi");
+        assert_eq!(preset.id, "claude");
+    }
+
+    #[test]
+    fn preset_dilewati_tanpa_env() {
+        assert!(preset_from_env(presets::PRESETS, |_| None).is_none());
+    }
+
+    #[test]
+    fn mode_auto_tidak_membuka_secret_dan_external() {
+        let engine = PolicyEngine::with_overrides(&auto_policy_overrides());
+        assert_eq!(
+            engine.evaluate(ToolPermission::Shell).action,
+            PolicyAction::Allow
+        );
+        assert_eq!(
+            engine.evaluate(ToolPermission::Secret).action,
+            PolicyAction::Deny
+        );
+        assert_eq!(
+            engine.evaluate(ToolPermission::External).action,
+            PolicyAction::Deny
+        );
+        assert_eq!(
+            engine.evaluate(ToolPermission::Delete).action,
+            PolicyAction::Ask
+        );
     }
 }
