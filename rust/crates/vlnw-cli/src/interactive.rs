@@ -138,6 +138,17 @@ struct Session {
     cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
+fn ensure_workspace(workspace: &Path) -> Result<(), String> {
+    if workspace.is_dir() {
+        return Ok(());
+    }
+
+    Err(format!(
+        "Workspace tidak dapat diakses: {}",
+        sanitize(&workspace.to_string_lossy())
+    ))
+}
+
 /// Titik masuk sesi interaktif.
 pub fn run(
     theme: &Theme,
@@ -150,6 +161,13 @@ pub fn run(
     if json_output {
         crate::output::error_line("--json hanya berlaku untuk perintah informasi.");
         return 2;
+    }
+
+    // Workspace yang tidak ada dulu hanya jadi peringatan: registry tool kosong
+    // dan setiap panggilan tool berakhir `unknown_tool`. Gagal di depan.
+    if let Err(message) = ensure_workspace(&workspace) {
+        crate::output::error_line(&message);
+        return 1;
     }
 
     let stdin_is_tty = crate::ui::input::stdin_is_tty();
@@ -2138,6 +2156,13 @@ fn run_instruction(state: &mut Session, line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_hilang_ditolak_sebelum_sesi_dimulai() {
+        let missing = std::env::temp_dir().join("vlnw-tidak-ada-9f3a");
+        assert!(ensure_workspace(&missing).is_err());
+        assert!(ensure_workspace(&std::env::temp_dir()).is_ok());
+    }
 
     #[test]
     fn perintah_lokal_sama_dengan_node() {

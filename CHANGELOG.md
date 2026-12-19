@@ -7,6 +7,19 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.5.1] — 2026-12-19
+
+### Diperbaiki
+
+- Workspace yang tidak ada (mis. `velanawa folder-salah`) dulu tetap masuk sesi
+  dengan registry tool kosong, lalu setiap panggilan tool berakhir
+  `unknown_tool` seolah-olah tool-nya tidak ada. Sekarang berhenti di depan
+  dengan pesan `Workspace tidak dapat diakses: <path>` dan exit 1.
+- Dokumen rilis masih menyebut `dist/` dan build JavaScript; bagian itu
+  disesuaikan dengan paket launcher + biner Rust.
+- Komentar "F0/F1/F2/F6" dan rujukan `src/cli/*.ts` yang sudah tidak ada
+  dihapus dari `main.rs`, `version.rs`, dan `config.rs`.
+
 ## [1.5.0] — 2026-12-19
 
 Implementasi Node/TypeScript lama dihapus. Repo ini sekarang hanya berisi Rust

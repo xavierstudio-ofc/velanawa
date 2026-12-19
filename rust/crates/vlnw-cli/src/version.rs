@@ -2,8 +2,7 @@
 
 //! `velanawa --version` dan `--version --json`.
 //!
-//! Kunci JSON wajib sama dengan `src/cli/commands/version.ts` karena automasi
-//! pengguna sudah memakainya.
+//! Kunci JSON bersifat stabil: automasi pengguna sudah memakainya.
 
 use serde_json::{json, Value};
 

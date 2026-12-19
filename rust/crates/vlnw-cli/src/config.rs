@@ -42,7 +42,6 @@ pub enum Protocol {
 }
 
 impl Protocol {
-    // Dipakai F2 (provider list/inspect); belum ada pemanggil di F1.
     #[allow(dead_code)]
     pub fn as_str(self) -> &'static str {
         match self {

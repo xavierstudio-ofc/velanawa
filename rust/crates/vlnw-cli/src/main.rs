@@ -1,15 +1,8 @@
 // © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
-//! Titik masuk biner Velanawa (Rust).
-//!
-//! F0: identitas, `--version`, `--version --json`, `--help`.
-//! F1: resolusi direktori per OS, `about`, `config`, `doctor`, dan
-//! baca/tulis `config.json` yang kompatibel dengan versi Node.
-//! Perintah lain sengaja ditolak dengan pesan jelas, bukan panic atau
-//! diam-diam tidak melakukan apa pun — paritas menyusul per fase.
+//! Titik masuk biner Velanawa: parsing argumen, dispatch perintah, dan exit code.
+//! Semua perintah CLI, sesi interaktif, MCP, skill, dan session ada di modul ini.
 
-// Wire ke CLI/TUI baru terjadi di F3 (tools) dan F6 (TUI); sampai itu modul
-// ini hanya dipakai unit test, jadi dead_code diizinkan di level modul.
 #[allow(dead_code)]
 mod agent;
 mod banner;
@@ -23,7 +16,6 @@ mod mcp;
 mod mcp_cli;
 mod migrate;
 mod output;
-// TUI dan loop dipakai biner di F6; sampai itu unit test saja.
 mod paths;
 mod provider;
 mod provider_cli;
