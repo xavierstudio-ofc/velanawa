@@ -126,7 +126,11 @@ fn file_mode(metadata: &std::fs::Metadata) -> u32 {
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = metadata.permissions().mode() & 0o777;
-        return if mode == 0 { 0o644 } else { mode };
+        if mode == 0 {
+            0o644
+        } else {
+            mode
+        }
     }
 
     #[cfg(not(unix))]
