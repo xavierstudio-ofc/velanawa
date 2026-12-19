@@ -2,15 +2,11 @@
 
 //! Pendaftaran seluruh tool nyata ke satu registry.
 //!
-//! Satu tempat saja supaya daftar tool tidak pernah berbeda antara TUI,
-//! subagent, dan test. `subagent_run` hanya didaftarkan bila host disediakan
-//! (butuh provider); tanpa host tool itu tidak ada sehingga model tidak bisa
-//! memanggilnya.
+//! Satu tempat saja supaya daftar tool tidak pernah berbeda antara TUI dan test.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use crate::agent::subagent::{create_subagent_tool, SubagentHost, TaskBoard};
 use crate::agent::tools::ToolRegistry;
 use crate::tools::browser::{create_browser_tools, BrowserLimits};
 use crate::tools::editor::create_editor_tools;
@@ -30,9 +26,6 @@ pub struct RegisterOptions {
     /// `false` hanya untuk test yang tidak ingin menulis backup.
     pub backups: bool,
     pub editor_timeout_ms: u64,
-    /// Bila ada, `subagent_run` ikut didaftarkan.
-    pub subagent: Option<Arc<SubagentHost>>,
-    pub task_board: Option<Arc<Mutex<TaskBoard>>>,
 }
 
 impl RegisterOptions {
@@ -46,8 +39,6 @@ impl RegisterOptions {
             planner: PlannerLimits::default(),
             backups: true,
             editor_timeout_ms: 15_000,
-            subagent: None,
-            task_board: None,
         }
     }
 }
@@ -82,10 +73,6 @@ pub fn register_all_tools(
     tools.extend(create_planner_tools(Arc::new(Mutex::new(Planner::new(
         options.planner,
     ))))?);
-
-    if let Some(host) = options.subagent {
-        tools.push(create_subagent_tool(host));
-    }
 
     for tool in tools {
         registry
@@ -157,8 +144,8 @@ mod tests {
     }
 
     #[test]
-    fn subagent_hanya_terdaftar_bila_host_ada() {
-        let dir = temp_workspace("subagent");
+    fn tidak_ada_tool_delegasi() {
+        let dir = temp_workspace("tanpa-delegasi");
         let mut registry = ToolRegistry::new();
         let mut options = RegisterOptions::new(&dir);
         options.backups = false;

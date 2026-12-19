@@ -197,16 +197,6 @@ impl TuiInner {
         self.messages.push(message);
     }
 
-    fn tool_dispatch(&mut self, id: &str, text: &str) {
-        if let Some(message) = self
-            .messages
-            .iter_mut()
-            .find(|message| message.call_id.as_deref() == Some(id))
-        {
-            message.body = text.to_string();
-        }
-    }
-
     fn tool_result(&mut self, result: &ToolResult) {
         self.finish_assistant();
         let (kind, title, body) = if result.ok {
@@ -434,10 +424,6 @@ impl TuiHandle {
 
     pub fn tool_start(&self, id: &str, name: &str) {
         self.with(|inner| inner.tool_start(id, name));
-    }
-
-    pub fn tool_dispatch(&self, id: &str, text: &str) {
-        self.with(|inner| inner.tool_dispatch(id, text));
     }
 
     pub fn tool_result(&self, result: &ToolResult) {
@@ -1169,8 +1155,29 @@ fn push_body(block: &mut Vec<String>, theme: Theme, color: Color, body: &str, wi
     if trimmed.trim().is_empty() {
         return;
     }
-    for line in wrap_plain(trimmed, width) {
-        block.push(styled(theme, Some(color), false, &line));
+    // Blok kode berpagar ``` diberi gutter dan warna redup supaya tidak
+    // bercampur dengan prosa; tetap di-wrap karena terminal tidak bisa
+    // menggulir horizontal di dalam kolom chat.
+    let mut in_code = false;
+    for raw in trimmed.split('\n') {
+        if raw.trim_start().starts_with("```") {
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            for line in wrap_plain(raw, width.saturating_sub(2).max(1)) {
+                block.push(styled(
+                    theme,
+                    Some(Color::Muted),
+                    false,
+                    &format!("▏{line}"),
+                ));
+            }
+        } else {
+            for line in wrap_plain(raw, width) {
+                block.push(styled(theme, Some(color), false, &line));
+            }
+        }
     }
 }
 
@@ -1414,6 +1421,19 @@ mod tests {
         inner.scroll_to_bottom();
         let again = render_frame(&mut inner);
         assert!(again.lines.join("\n").contains("baris-11"));
+    }
+
+    #[test]
+    fn blok_kode_diberi_gutter_dan_penanda_pagar_dibuang() {
+        let mut inner = test_inner(100, 30);
+        inner.push_user("buat fn");
+        inner.assistant_delta("Contoh:\n```rust\nfn main() {}\n```\nSelesai.");
+        inner.finish_assistant();
+        let frame = render_frame(&mut inner);
+        let joined = frame.lines.join("\n");
+        assert!(joined.contains("▏fn main() {}"));
+        assert!(!joined.contains("```"));
+        assert!(joined.contains("Selesai."));
     }
 
     #[test]

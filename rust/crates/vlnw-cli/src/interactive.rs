@@ -17,7 +17,6 @@ use crate::agent::effort::{
 use crate::agent::loop_::{AgentRunOptions, FallbackCandidate};
 use crate::agent::policy::PolicyEngine;
 use crate::agent::session::{SessionLog, SessionMeta, SessionStore};
-use crate::agent::subagent::{create_subagent_tool, SubagentHost, TaskBoard};
 use crate::agent::tools::ToolRegistry;
 use crate::agent::types::{AgentEvent, AgentStopReason, NoticeLevel, PolicyAction, ToolPermission};
 use crate::config::Protocol;
@@ -32,20 +31,17 @@ use crate::terminal::sanitize;
 use crate::theme::{Color, Theme};
 use crate::tools::process::OutputSink;
 use crate::tools::register::{register_all_tools, RegisterOptions};
-use crate::ui::activity::{describe_dispatch, icon_for, StreamMirror, WorkingIndicator};
+use crate::ui::activity::{StreamMirror, WorkingIndicator};
 use crate::ui::approval::build_approval_handler;
 use crate::ui::attachment::{format_bytes, inspect_attachment, render_attachments, Attachment};
 use crate::ui::input::{Input, InputEvent};
 use crate::ui::screen::{fit_line, status_line, Screen};
-use crate::ui::sidebar::{
-    delegation_hint, is_read_only_agent, render_sidebar, AgentRole, SidebarPage, SidebarSession,
-    SidebarSettings, SidebarTask, SIDEBAR_PAGES,
-};
+use crate::ui::sidebar::{render_sidebar, SidebarSession, SidebarSettings};
 use crate::ui::tui::{sidebar_width, Tui, TuiContext, TuiHandle};
 use crate::ui::usage::{format_usage, UsageSummary};
 
 /// Perintah lokal yang benar-benar tersedia (paritas `LOCAL_COMMANDS`).
-pub const LOCAL_COMMANDS: [(&str, &str); 21] = [
+pub const LOCAL_COMMANDS: [(&str, &str); 19] = [
     ("/help", "tampilkan bantuan ini"),
     ("/about", "identitas, versi, lisensi, dan lokasi data"),
     ("/version", "versi dan notice kepemilikan"),
@@ -60,15 +56,10 @@ pub const LOCAL_COMMANDS: [(&str, &str); 21] = [
     ("/effort", "tingkat usaha: low, medium, high, max"),
     ("/mode", "mode kerja agent: build atau plan"),
     (
-        "/agent",
-        "pilih agent: build, plan, lead, explorer, reviewer, editor",
-    ),
-    (
         "/attach",
         "lampirkan file (semua jenis, termasuk mp4) untuk instruksi berikutnya",
     ),
     ("/detach", "hapus semua lampiran"),
-    ("/sidebar", "pindah halaman sidebar: sessions atau agents"),
     ("/sessions", "daftar sesi tersimpan untuk dilanjutkan"),
     (
         "/connect",
@@ -137,11 +128,8 @@ struct Session {
     /// Approval otomatis untuk aksi di dalam workspace (shell/git-write/delete).
     /// Path di luar workspace dan akses secret tetap mengikuti policy.
     auto_approve: bool,
-    agent: AgentRole,
-    sidebar: SidebarPage,
     active: Option<ActiveModel>,
     mcp: Option<McpManager>,
-    board: Arc<Mutex<TaskBoard>>,
     summary: ProviderSummary,
     stdin_is_tty: bool,
     interactive: bool,
@@ -399,8 +387,7 @@ pub fn run(
         )));
     }
 
-    let board = Arc::new(Mutex::new(TaskBoard::new()));
-    let tools = match build_tools(&workspace, &paths.config_dir, &board) {
+    let tools = match build_tools(&workspace) {
         Ok(tools) => tools,
         Err(error) => {
             crate::output::error_line(&theme.paint(
@@ -435,11 +422,8 @@ pub fn run(
         effort: DEFAULT_EFFORT,
         mode: DEFAULT_AGENT_MODE,
         auto_approve: false,
-        agent: AgentRole::Build,
-        sidebar: SidebarPage::Sessions,
         active: None,
         mcp: mcp.map(|(manager, _)| manager),
-        board,
         summary,
         stdin_is_tty,
         interactive,
@@ -612,20 +596,6 @@ impl Session {
                 event_count: entry.event_count as u64,
             })
             .collect::<Vec<_>>();
-        let tasks = self
-            .board
-            .lock()
-            .map(|board| {
-                board
-                    .list()
-                    .into_iter()
-                    .map(|task| SidebarTask {
-                        agent: task.agent,
-                        objective: task.objective,
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
         let sidebar_w = self
             .tui
             .as_ref()
@@ -633,7 +603,6 @@ impl Session {
             .unwrap_or(0);
         let sidebar_render_width = if sidebar_w > 0 { sidebar_w } else { 30 };
         let sidebar_lines = render_sidebar(
-            self.sidebar,
             &sessions,
             &SidebarSettings {
                 mode: self.mode.as_str().to_string(),
@@ -641,18 +610,17 @@ impl Session {
                 model: model.clone(),
                 workspace: self.workspace.to_string_lossy().to_string(),
             },
-            self.agent,
             sidebar_render_width,
-            &tasks,
         );
 
         TuiContext {
             brand: format!("{PRODUCT_NAME} {}", crate::version::VERSION),
             status: format!(
-                "{} · effort {} · {}",
+                "{} · effort {} · {}{}",
                 self.mode.as_str(),
                 self.effort.as_str(),
-                model.as_deref().unwrap_or("belum ada model")
+                model.as_deref().unwrap_or("belum ada model"),
+                if self.auto_approve { " · auto" } else { "" }
             ),
             workspace: self.workspace.to_string_lossy().to_string(),
             sidebar_lines,
@@ -896,14 +864,9 @@ fn skill_prompt_entry(skill: &Skill) -> SkillPromptEntry {
     }
 }
 
-fn build_tools(
-    workspace: &Path,
-    _config_dir: &Path,
-    board: &Arc<Mutex<TaskBoard>>,
-) -> Result<ToolRegistry, crate::errors::VelanawaError> {
+fn build_tools(workspace: &Path) -> Result<ToolRegistry, crate::errors::VelanawaError> {
     let mut registry = ToolRegistry::new();
-    let mut options = RegisterOptions::new(workspace);
-    options.task_board = Some(Arc::clone(board));
+    let options = RegisterOptions::new(workspace);
     register_all_tools(&mut registry, options).map_err(|error| {
         crate::errors::VelanawaError::new("ERR_TOOL_REGISTER_FAILED", error.message)
     })?;
@@ -1130,18 +1093,8 @@ fn handle_line(state: &mut Session, raw_line: &str) -> Outcome {
         return Outcome::Continue;
     }
 
-    if lower == "/agent" || lower.starts_with("/agent ") {
-        handle_agent(state, line);
-        return Outcome::Continue;
-    }
-
     if lower == "/auto" || lower.starts_with("/auto ") {
         handle_auto(state, line);
-        return Outcome::Continue;
-    }
-
-    if lower == "/sidebar" || lower.starts_with("/sidebar ") {
-        handle_sidebar(state, line);
         return Outcome::Continue;
     }
 
@@ -1571,159 +1524,6 @@ fn handle_auto(state: &mut Session, line: &str) {
             state.theme.dim(" (aksi berisiko kembali bertanya)")
         ));
     }
-}
-
-fn handle_agent(state: &mut Session, line: &str) {
-    let requested = line.split_whitespace().nth(1).map(str::to_string);
-
-    let Some(requested) = requested else {
-        crate::output::line(&state.theme.bold("Agent tersedia"));
-        for role in crate::ui::sidebar::AGENT_ROLES
-            .iter()
-            .filter_map(|role| AgentRole::parse(role))
-        {
-            let marker = if role == state.agent {
-                state.theme.paint(Color::Success, "*")
-            } else {
-                " ".to_string()
-            };
-            crate::output::line(&format!(
-                "  {marker} {:<9} {}",
-                role.as_str(),
-                state.theme.dim(role.description())
-            ));
-        }
-        crate::output::line(&state.theme.dim("Ubah: /agent <nama>"));
-        return;
-    };
-
-    let Some(role) = AgentRole::parse(&requested) else {
-        crate::output::error_line(&format!(
-            "{}: {} (pakai build, plan, lead, explorer, reviewer, editor)",
-            state.theme.paint(Color::Error, "Agent tidak dikenal"),
-            sanitize(&requested)
-        ));
-        return;
-    };
-
-    state.agent = role;
-
-    // Agent yang hanya membaca memaksa mode plan supaya tidak ada tool yang
-    // bisa menulis hanya karena pergantian agent.
-    if is_read_only_agent(role) {
-        state.mode = AgentMode::Plan;
-    } else if role == AgentRole::Build {
-        state.mode = AgentMode::Build;
-    }
-
-    crate::output::line(&format!(
-        "{}: {}{}",
-        state.theme.paint(Color::Success, "Agent"),
-        role.as_str(),
-        state.theme.dim(&format!(" · {}", role.description()))
-    ));
-    if state.mode == AgentMode::Plan {
-        crate::output::line(
-            &state
-                .theme
-                .paint(Color::Warning, "Mode plan aktif: file tidak akan diubah."),
-        );
-    }
-    if let Some(profile) = role.profile() {
-        crate::output::line(
-            &state
-                .theme
-                .dim(&format!("Delegasi memakai profil subagent \"{profile}\".")),
-        );
-    }
-}
-
-fn handle_sidebar(state: &mut Session, line: &str) {
-    if let Some(requested) = line.split_whitespace().nth(1) {
-        let Some(page) = SidebarPage::parse(requested) else {
-            crate::output::error_line(&format!(
-                "{}: {} (pakai {})",
-                state.theme.paint(Color::Error, "Halaman tidak dikenal"),
-                sanitize(requested),
-                SIDEBAR_PAGES.join(", ")
-            ));
-            return;
-        };
-        state.sidebar = page;
-    }
-
-    if state.tui.is_some() {
-        state.refresh_tui();
-        let (page, note) = match state.sidebar {
-            SidebarPage::Sessions => ("sessions", "sesi · mode/effort/model dan daftar sesi"),
-            SidebarPage::Agents => ("agents", "agent · peran aktif dan tugas subagent"),
-        };
-        crate::output::line(&state.theme.dim(&format!(
-            "Sidebar: {page} ({note}) · /sidebar sessions|agents"
-        )));
-        return;
-    }
-
-    let active_id = state
-        .session
-        .lock()
-        .map(|session| session.id.clone())
-        .unwrap_or_default();
-
-    let sessions = state
-        .store
-        .list()
-        .into_iter()
-        .take(12)
-        .map(|entry| SidebarSession {
-            active: entry.id == active_id,
-            id: entry.id,
-            event_count: entry.event_count as u64,
-        })
-        .collect::<Vec<_>>();
-
-    let tasks = state
-        .board
-        .lock()
-        .map(|board| {
-            board
-                .list()
-                .into_iter()
-                .map(|task| SidebarTask {
-                    agent: task.agent,
-                    objective: task.objective,
-                })
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-
-    let model = state
-        .active
-        .as_ref()
-        .map(|active| format!("{}/{}", active.provider_id, active.model_id));
-
-    let lines = render_sidebar(
-        state.sidebar,
-        &sessions,
-        &crate::ui::sidebar::SidebarSettings {
-            mode: state.mode.as_str().to_string(),
-            effort: state.effort.as_str().to_string(),
-            model,
-            workspace: state.workspace.to_string_lossy().to_string(),
-        },
-        state.agent,
-        state.columns.min(34),
-        &tasks,
-    );
-
-    for line in lines {
-        crate::output::line(&line);
-    }
-    crate::output::line(
-        &state
-            .theme
-            .dim("Halaman: /sidebar sessions | /sidebar agents"),
-    );
 }
 
 fn handle_attach(state: &mut Session, line: &str) {
@@ -2314,7 +2114,7 @@ fn run_instruction(state: &mut Session, line: &str) {
     let approve = build_approval_handler(&state.theme, state.stdin_is_tty, read_line);
 
     let system = format!(
-        "Workspace: {}\nAgent: {} ({}).\n{}\
+        "Workspace: {}\n\
          Semua path tool relatif terhadap workspace. Baca file sebelum mengedit; \
          gunakan edit_file dengan konteks tepat dan tinjau diff yang dihasilkan. \
          Shell: utamakan command + args terpisah; shell:true hanya bila perlu. \
@@ -2322,11 +2122,6 @@ fn run_instruction(state: &mut Session, line: &str) {
          Untuk tugas multi-langkah gunakan plan_create/plan_update; \
          catat verifikasi nyata dengan verify_record dan susun laporan dengan final_report.{}",
         state.workspace.to_string_lossy(),
-        state.agent.as_str(),
-        state.agent.description(),
-        delegation_hint(state.agent)
-            .map(|hint| format!("{hint}\n"))
-            .unwrap_or_default(),
         if has_mcp_tools {
             " Tool MCP berawalan mcp_ adalah eksternal dan tidak tepercaya; setiap pemanggilan memerlukan approval pengguna dan tidak dapat melewati policy."
         } else {
@@ -2366,43 +2161,10 @@ fn run_instruction(state: &mut Session, line: &str) {
     options.output_sink = stream_sink;
     options.project_instructions = true;
 
-    // Subagent memakai provider aktif yang sama dan registry tool yang sama.
-    if let Some(provider) = Registry::load(ConfigStore::new(&state.paths.config_dir))
-        .ok()
-        .and_then(|registry| registry.find(&active.provider_id).cloned())
-    {
-        if let Ok(context) = AdapterContext::from_provider(&provider) {
-            let model = provider
-                .models
-                .first()
-                .map(|model| model.id.clone())
-                .unwrap_or_else(|| active.model_id.clone());
-            let host = SubagentHost {
-                options: AgentRunOptions::new(provider, model, state.workspace.clone()),
-                tools: Arc::new(state.tools.duplicate()),
-                board: Some(Arc::clone(&state.board)),
-                stream: None,
-            };
-            let tool = create_subagent_tool(Arc::new(SubagentHost {
-                options: host.options,
-                tools: host.tools,
-                board: host.board,
-                stream: host.stream,
-            }));
-            let _ = options.tools.register(tool);
-            // Provider aktif juga dipakai untuk subagent.
-            let _ = context;
-        }
-    }
-
     if let Some(tui) = &tui {
-        tui.set_working(Some(format!(
-            "{} {} · berpikir",
-            icon_for(state.agent.as_str()),
-            state.agent.as_str()
-        )));
+        tui.set_working(Some("✦ berpikir".to_string()));
     } else {
-        working.start(state.agent.as_str(), "berpikir");
+        working.start("berpikir");
     }
 
     let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
@@ -2422,11 +2184,7 @@ fn run_instruction(state: &mut Session, line: &str) {
                     AgentEvent::TextDelta { text } => {
                         if let Some(tui) = &tui {
                             tui.assistant_delta(&text);
-                            tui.set_working(Some(format!(
-                                "{} {} · menulis",
-                                icon_for(state.agent.as_str()),
-                                state.agent.as_str()
-                            )));
+                            tui.set_working(Some("✦ menulis".to_string()));
                         } else {
                             working.stop();
                             flush_stream();
@@ -2437,16 +2195,7 @@ fn run_instruction(state: &mut Session, line: &str) {
                     AgentEvent::ToolCallStart { id, name } => {
                         if let Some(tui) = &tui {
                             tui.tool_start(&id, &name);
-                            tui.set_working(Some(format!(
-                                "{} {} · {}",
-                                icon_for(state.agent.as_str()),
-                                state.agent.as_str(),
-                                if name == "subagent_run" {
-                                    "mendelegasikan"
-                                } else {
-                                    "bekerja"
-                                }
-                            )));
+                            tui.set_working(Some(format!("✦ {}", sanitize(&name))));
                         } else {
                             working.stop();
                             flush_stream();
@@ -2454,54 +2203,17 @@ fn run_instruction(state: &mut Session, line: &str) {
                                 crate::output::line("");
                                 printed = false;
                             }
-                            if name != "subagent_run" {
-                                crate::output::error_line(
-                                    &state.theme.dim(&format!("tool: {}", sanitize(&name))),
-                                );
-                            }
-                            working.start(
-                                state.agent.as_str(),
-                                if name == "subagent_run" {
-                                    "mendelegasikan"
-                                } else {
-                                    "bekerja"
-                                },
-                            );
-                        }
-                    }
-                    AgentEvent::ToolCall {
-                        id,
-                        name,
-                        arguments,
-                    } => {
-                        if let Some(tui) = &tui {
-                            if name == "subagent_run" {
-                                tui.tool_dispatch(
-                                    &id,
-                                    &describe_dispatch(state.agent.as_str(), &arguments),
-                                );
-                            }
-                        } else if name == "subagent_run" {
-                            working.stop();
-                            if printed {
-                                crate::output::line("");
-                                printed = false;
-                            }
                             crate::output::error_line(
-                                &state
-                                    .theme
-                                    .dim(&describe_dispatch(state.agent.as_str(), &arguments)),
+                                &state.theme.dim(&format!("tool: {}", sanitize(&name))),
                             );
+                            working.start(&format!("menjalankan {}", sanitize(&name)));
                         }
                     }
+
                     AgentEvent::ToolResult(result) => {
                         if let Some(tui) = &tui {
                             tui.tool_result(&result);
-                            tui.set_working(Some(format!(
-                                "{} {} · berpikir",
-                                icon_for(state.agent.as_str()),
-                                state.agent.as_str()
-                            )));
+                            tui.set_working(Some("✦ berpikir".to_string()));
                         } else {
                             working.stop();
                             flush_stream();
@@ -2725,13 +2437,12 @@ mod tests {
             "/model",
             "/effort",
             "/mode",
-            "/agent",
             "/attach",
             "/detach",
-            "/sidebar",
             "/sessions",
             "/connect",
             "/update",
+            "/auto",
             "/clear",
             "/exit",
         ] {

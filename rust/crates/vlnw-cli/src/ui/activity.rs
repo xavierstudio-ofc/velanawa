@@ -1,10 +1,9 @@
 // © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
-//! Indikator kerja, mirror output command, dan baris dispatch agent.
+//! Indikator kerja dan mirror output command.
 //!
-//! Paritas dengan `src/cli/ui/activity.ts`: animasi hanya mengisi jeda sebelum
-//! token pertama, output command tampil per baris berprefiks, dan non-TTY tidak
-//! pernah menerima escape sequence.
+//! Animasi hanya mengisi jeda sebelum token pertama, output command tampil per
+//! baris berprefiks, dan non-TTY tidak pernah menerima escape sequence.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -14,57 +13,6 @@ use crate::terminal::sanitize;
 
 /// Bingkai animasi braille.
 pub const ACTIVITY_FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-
-/// Ikon tetap per peran agent.
-pub fn icon_for(role: &str) -> &'static str {
-    match role {
-        "build" => "⚒",
-        "plan" => "◇",
-        "lead" => "✦",
-        "explorer" => "⌕",
-        "reviewer" => "✓",
-        "editor" => "✎",
-        _ => "•",
-    }
-}
-
-/// Baris dispatch antar-agent, misalnya `✦ lead → ⌕ explorer · cari konteks`.
-pub fn dispatch_line(from: &str, to: &str, objective: &str) -> String {
-    let short = if objective.chars().count() <= 60 {
-        objective.to_string()
-    } else {
-        let mut cut: String = objective.chars().take(57).collect();
-        cut.push_str("...");
-        cut
-    };
-
-    format!(
-        "{} {from} → {} {to} · {short}",
-        icon_for(from),
-        icon_for(to)
-    )
-}
-
-/// Profil dan objective dari argumen `subagent_run`.
-pub fn parse_dispatch(arguments_json: &str) -> Option<(String, String)> {
-    let parsed: serde_json::Value = serde_json::from_str(arguments_json).ok()?;
-    let object = parsed.as_object()?;
-    let profile = object.get("profile")?.as_str()?.to_string();
-    let objective = object
-        .get("objective")
-        .and_then(|value| value.as_str())
-        .unwrap_or("")
-        .to_string();
-    Some((profile, objective))
-}
-
-/// Dispatch dari argumen JSON; argumen rusak ditampilkan tanpa detail.
-pub fn describe_dispatch(from: &str, arguments_json: &str) -> String {
-    match parse_dispatch(arguments_json) {
-        Some((profile, objective)) => dispatch_line(from, &profile, &objective),
-        None => dispatch_line(from, "subagent", ""),
-    }
-}
 
 /// Satu baris animasi berputar di stderr.
 ///
@@ -99,13 +47,13 @@ impl WorkingIndicator {
     }
 
     /// Memulai animasi; aman dipanggil berulang.
-    pub fn start(&self, role: &str, label: &str) {
+    pub fn start(&self, label: &str) {
         if !self.shared.enabled {
             return;
         }
 
         if let Ok(mut current) = self.shared.label.lock() {
-            *current = format!("{} {role} · {label}", icon_for(role));
+            *current = format!("✦ {label}");
         }
 
         self.stop();
@@ -231,19 +179,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dispatch_memotong_objective() {
-        let line = dispatch_line("lead", "explorer", &"a".repeat(100));
-        assert!(line.starts_with("✦ lead → ⌕ explorer · "));
-        assert!(line.ends_with("..."));
-    }
-
-    #[test]
-    fn argumen_rusak_tetap_menghasilkan_baris() {
-        let line = describe_dispatch("lead", "bukan json");
-        assert!(line.contains("subagent"));
-    }
-
-    #[test]
     fn mirror_non_tty_tidak_menulis() {
         let mut mirror = StreamMirror::new(false);
         mirror.push("halo\n");
@@ -263,7 +198,7 @@ mod tests {
     #[test]
     fn indikator_non_tty_tidak_aktif() {
         let indicator = WorkingIndicator::new(false);
-        indicator.start("build", "berpikir");
+        indicator.start("berpikir");
         assert!(!indicator.active());
         indicator.stop();
     }

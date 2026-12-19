@@ -7,6 +7,25 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-19
+
+### Diubah
+
+- **Satu agent, tanpa pembagian peran.** Perintah `/agent`, halaman sidebar
+  `agents`, profil subagent, dan tool `subagent_run` dihapus. Sesi sekarang
+  memakai satu agent yang membaca, mengedit, menjalankan command, dan
+  memverifikasi hasilnya sendiri — tidak ada tugas yang tertahan menunggu
+  delegasi. Kode yang dihapus: `agent/subagent.rs`, `AgentRole`,
+  `TaskBoard`, dan jalur event dispatch.
+- Sidebar kini satu halaman: mode, effort, model aktif, dan daftar sesi.
+- Bar status memakai label netral (`✦ berpikir`, `✦ run_shell`) tanpa nama peran.
+- Header menampilkan penanda `auto` saat `/auto on` aktif.
+
+### Ditambahkan
+
+- Blok kode berpagar (```fence) di balasan agent dirender dengan gutter `▏`
+  dan warna redup; pagar tidak ikut tampil.
+
 ## [1.7.1] — 2026-12-19
 
 ### Ditambahkan

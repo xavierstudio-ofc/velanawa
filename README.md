@@ -204,7 +204,6 @@ Semua perintah menerima `--json` untuk otomasi.
 /config   lokasi data          /clear    bersihkan layar
 /doctor   periksa lingkungan   /version  versi & notice kepemilikan
 /effort   low|medium|high|max  /mode     build | plan
-/agent    build|plan|lead|...   /sidebar  sessions | agents
 /attach   lampirkan file        /detach   hapus semua lampiran
 /sessions daftar sesi          /exit     keluar
 /auto     approval otomatis di dalam workspace
@@ -215,8 +214,7 @@ Sesi berjalan di layar penuh (alternate screen), jadi scrollback terminal Anda
 kembali utuh setelah keluar. Tata letaknya:
 
 - **header** — nama + versi, `mode · effort · model`, dan folder workspace;
-- **sidebar kiri** (22–30 kolom) — setting aktif dan sesi tersimpan, atau daftar
-  agent saat `/sidebar agents`;
+- **sidebar kiri** (22–30 kolom) — mode, effort, model aktif, dan sesi tersimpan;
 - **kolom Chat** berbingkai — banner, pesan Anda (`› kamu`), balasan agent
   (`✦ Velanawa`), tool (`✓`/`✗` + kode error), notice, dan ringkasan turn;
 - **kotak Input** — prompt `velanawa ›` (atau `jawab ›` saat approval) dan menu
@@ -228,20 +226,12 @@ Gulir transkrip dengan `PgUp`/`PgDn`, panah atas/bawah, `Home`, dan `End`.
 disembunyikan pada terminal di bawah 64 kolom, dan layout beralih ke mode
 kompak di bawah 12 baris. Output yang dipipe tetap polos tanpa escape sequence.
 
-`/agent` memilih peran yang memimpin sesi: `build` menulis file, `plan` hanya
-membaca, `lead` memecah tugas dan mendelegasikannya ke `explorer`, `reviewer`,
-dan `editor` lewat `subagent_run`. Memilih agent yang hanya membaca otomatis
-mengaktifkan mode plan.
+Sesi memakai **satu agent** yang bekerja langsung: membaca, mengedit, menjalankan
+command, dan memverifikasi hasilnya. Tidak ada pembagian peran atau delegasi,
+jadi tidak ada tugas yang tertahan menunggu subagent.
 
-`/sidebar sessions` menampilkan setting aktif dan daftar sesi tersimpan;
-`/sidebar agents` menampilkan semua agent beserta peran dan agent yang aktif.
-Agent yang sedang memegang tugas ditandai `◐` beserta objective-nya.
-
-Saat agent bekerja, bar status bawah menampilkan indikator berputar berisi
-peran dan aktifitasnya (`⠋ ⚒ build · bekerja`), dan delegasi tampil sebagai
-`✦ lead → ⌕ explorer · <objective>`. Satu agent hanya memegang satu tugas:
-delegasi kedua ke agent yang masih sibuk ditolak, jadi tidak ada dua penulis
-pada objective yang sama. Output non-TTY tetap bebas escape sequence.
+Saat agent bekerja, bar status bawah menampilkan indikator berputar
+(`⠋ ✦ berpikir`, `⠋ ✦ run_shell`). Output non-TTY tetap bebas escape sequence.
 
 Output `run_shell` mengalir ke baris tool yang sedang berjalan (`⚒ run_shell`)
 selama command berjalan; setelah selesai baris itu diganti hasil lengkap

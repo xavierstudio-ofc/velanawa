@@ -16,7 +16,6 @@ pub mod policy;
 pub mod retry;
 pub mod schema;
 pub mod session;
-pub mod subagent;
 pub mod tool_call;
 pub mod tools;
 pub mod types;
