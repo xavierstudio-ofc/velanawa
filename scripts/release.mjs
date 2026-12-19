@@ -10,7 +10,15 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,12 +46,26 @@ const SECRET_PATTERNS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
 ];
 
+const binaryName = process.platform === 'win32' ? 'velanawa.exe' : 'velanawa';
+const platformKey = `${process.platform}-${process.arch}`;
+
+// Saat rilis lintas platform, paket membawa semua biner yang dibundel; paket
+// lokal minimal harus membawa satu untuk platform tempat `npm run release`.
+const bundledKeys = readdirSync(join(root, 'npm', 'bin'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+const expectedKeys = bundledKeys.length > 0 ? bundledKeys : [platformKey];
+
 const REQUIRED_FILES = [
   'package/package.json',
   'package/LICENSE',
   'package/LICENSE.md',
   'package/THIRD_PARTY_NOTICES.md',
   'package/dist/cli/main.js',
+  'package/npm/bin/cli.js',
+  ...expectedKeys.map(
+    (key) => `package/npm/bin/${key}/${key.startsWith('win32-') ? 'velanawa.exe' : 'velanawa'}`,
+  ),
 ];
 
 function fail(message) {
@@ -94,6 +116,13 @@ function step(name) {
 
 step('build bersih');
 run('npm', ['run', 'build'], { inherit: true });
+
+step('biner Rust');
+// CI punya cargo; mesin tanpa Rust tetap bisa merilis bila biner sudah dibundel.
+if (!existsSync(join(root, 'rust', 'target', 'release', binaryName))) {
+  run('npm', ['run', 'rust:build'], { inherit: true });
+}
+run('npm', ['run', 'bundle'], { inherit: true });
 
 step('npm pack');
 rmSync(artifacts, { recursive: true, force: true });
@@ -195,17 +224,28 @@ try {
     fail('entry CLI tidak ada setelah instalasi bersih');
   }
 
-  const version = run('node', [cli, '--version']);
+  // Entry yang benar-benar dipakai perintah `velanawa` adalah launcher biner Rust.
+  const launcher = join(sandbox, 'node_modules', 'velanawa', 'npm', 'bin', 'cli.js');
+  if (!existsSync(launcher)) {
+    fail('launcher npm (npm/bin/cli.js) tidak ada setelah instalasi bersih');
+  }
+
+  const bundled = join(sandbox, 'node_modules', 'velanawa', 'npm', 'bin', platformKey, binaryName);
+  if (!existsSync(bundled)) {
+    fail(`biner Rust tidak ikut terpasang untuk ${platformKey}`);
+  }
+
+  const version = run('node', [launcher, '--version']);
   if (!version.includes('VLNW-XVR-20261214') || !version.includes('Xavier')) {
     fail(`--version kehilangan notice kepemilikan: ${version.trim()}`);
   }
 
-  const about = run('node', [cli, 'about']);
+  const about = run('node', [launcher, 'about']);
   if (!about.includes('Rilis stabil') || !about.includes('VLNW-XVR-20261214')) {
     fail('about pada artefak tidak memuat status/notice yang diharapkan');
   }
 
-  const help = run('node', [cli, '--help']);
+  const help = run('node', [launcher, '--help']);
   for (const command of ['about', 'config', 'doctor', 'provider', 'model', 'skill', 'mcp']) {
     if (!help.includes(command)) {
       fail(`--help artefak tidak memuat perintah: ${command}`);

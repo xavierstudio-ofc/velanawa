@@ -5,6 +5,53 @@
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/); versi mengikuti
 Semantic Versioning.
 
+## [Unreleased]
+
+## [1.3.0] — 2026-12-19
+
+Velanawa kini berjalan di atas biner Rust. Paket npm tetap satu baris
+(`npm install -g velanawa`), tetapi `bin` menunjuk launcher Node yang hanya
+meneruskan argumen/stdio/exit code ke `npm/bin/<os>-<arch>/velanawa`.
+
+### Ditambahkan
+
+- Port Rust penuh untuk seluruh perintah: `about`, `config`, `doctor`,
+  `provider`, `model`, `session`, `skill`, `mcp`, `new`, dan sesi interaktif.
+- TUI Rust: layar alternatif, menu `/`, sidebar dua halaman, indikator kerja,
+  dispatch agent, mirror output `run_shell`, approval (termasuk ketik-ulang
+  path untuk `delete_file`), lampiran semua tipe file, `/connect` preset dengan
+  prompt nama model.
+- `npm run bundle` menyalin biner ke `npm/bin/<os>-<arch>/`; `npm run release`
+  ikut membangun/membundel biner dan memverifikasinya di paket.
+- `npm run parity`: 44 kasus membandingkan keluaran Node dan Rust, termasuk
+  sesi interaktif non-TTY (wajib bebas escape sequence) dan `new <folder>`.
+- CI: job Rust (unit test + parity) dan job rilis memakai biner hasil build.
+  Publish membangun `win32-x64` dan `linux-x64` lalu membundel keduanya.
+
+### Diubah
+
+- `bin` `package.json` → `npm/bin/cli.js`; `files` menyertakan `npm/bin`.
+- Versi 1.3.0 di `package.json`, `package-lock.json`, `src/shared/version.ts`,
+  dan `rust/Cargo.toml`.
+
+### Catatan
+
+- Sumber Node/TypeScript tetap ada sebagai pembanding parity dan akan dipindah
+  ke paket terpisah pada rilis berikutnya.
+- Linux x64 dibangun oleh CI; verifikasi di mesin Linux sungguhan belum
+  dilakukan. macOS belum didukung.
+
+### Ditambahkan
+
+- Fondasi migrasi Rust (fase F0–F1): workspace `rust/`, biner `velanawa` yang
+  menghasilkan `--version`, `about`, dan `config` identik dengan implementasi
+  Node (diverifikasi `npm run parity`), resolusi direktori per OS dengan
+  override `VELANAWA_*_DIR`, serta baca/tulis `config.json` (schema 1, atomik,
+  migrasi + backup `.bak-*`) yang kompatibel dua arah. `doctor` tersedia
+  (melaporkan `Runtime` alih-alih `Node.js`), dan launcher `npm/bin/cli.js`
+  mendeteksi OS/arsitektur lalu meneruskan stdio. Distribusi npm belum berubah;
+  perintah provider/model/session/skill/mcp masih dijalankan implementasi Node.
+
 ## [1.2.0] — 2026-12-18
 
 Rilis UI terminal penuh: layar alternatif, menu `/`, sidebar dua halaman,

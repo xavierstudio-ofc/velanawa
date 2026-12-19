@@ -16,3 +16,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Rust
+rust/target/
+# Biner hasil bundling (dibuat oleh `npm run bundle` saat rilis)
+npm/bin/*/

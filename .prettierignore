@@ -8,3 +8,7 @@ coverage/
 artifacts/
 node_modules/
 *.tsbuildinfo
+
+# Rust & launcher npm (format sendiri)
+rust/target/
+npm/bin

@@ -371,6 +371,13 @@ velanawa mcp test demo
   untuk packaging.
 - Tool git masih **read-only** (status/diff/log/show).
 - Belum ada installer native, auto-update, atau telemetry.
+- **Velanawa 1.3.0 berjalan di atas biner Rust.** Paket npm membawa
+  `npm/bin/<os>-<arch>/velanawa` dan launcher Node hanya meneruskan argumen,
+  stdio, dan exit code. Semua perintah CLI, sesi interaktif, MCP, skill, dan
+  sidik session sudah diporting; paritas keluaran Node vs Rust diuji
+  `npm run parity` (44 kasus). Implementasi Node/TypeScript lama tetap ada di
+  repo untuk pembanding dan dijadwalkan pindah ke paket terpisah. Detail
+  checklist ada di [docs/migration-rust.md](docs/migration-rust.md).
 
 ## Lisensi
 

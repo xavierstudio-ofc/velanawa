@@ -1,0 +1,20 @@
+# © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
+
+[workspace]
+members = ["crates/vlnw-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "1.3.0"
+edition = "2021"
+license = "MIT"
+authors = ["Xavier"]
+repository = "https://github.com/xavierstudio-ofc/velanawa"
+
+# Binary CLI: kecil dan cepat lebih penting daripada kecepatan kompilasi.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = "z"

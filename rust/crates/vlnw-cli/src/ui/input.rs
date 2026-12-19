@@ -1,0 +1,177 @@
+// © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
+
+//! Pembaca baris interaktif.
+//!
+//! Mode TTY memakai `crossterm` (raw mode, menu `/`, Ctrl+C/Ctrl+D); mode pipa
+//! membaca stdin per baris tanpa escape sequence agar output tetap bersih.
+//! Satu pembaca dipakai bersama prompt utama dan approval sehingga baris
+//! jawaban approval tidak pernah diproses ulang sebagai perintah.
+
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+
+use crate::ui::slash_menu::{filter_commands, render_menu};
+
+/// Apakah stdin terhubung ke terminal.
+pub fn stdin_is_tty() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InputEvent {
+    Line(String),
+    /// Ctrl+C saat menunggu input.
+    Interrupt,
+    Eof,
+}
+
+pub struct Input {
+    tty: bool,
+    columns: usize,
+    color: bool,
+    buffer: String,
+    menu_height: usize,
+    raw: bool,
+    commands: Vec<(&'static str, &'static str)>,
+}
+
+impl Input {
+    pub fn new(tty: bool, columns: usize, color: bool, commands: Vec<(&'static str, &'static str)>) -> Self {
+        let raw = tty && enable_raw_mode().is_ok();
+        Self {
+            tty,
+            columns,
+            color,
+            buffer: String::new(),
+            menu_height: 0,
+            raw,
+            commands,
+        }
+    }
+
+    pub fn tty(&self) -> bool {
+        self.tty
+    }
+
+    /// Membaca satu baris; `header` hanya dipakai pada TTY.
+    pub fn read_line(&mut self, header: &str) -> InputEvent {
+        if !self.tty {
+            return self.read_piped();
+        }
+
+        self.buffer.clear();
+        self.menu_height = 0;
+        if !header.is_empty() {
+            print(&format!("{header}\n"));
+        }
+        print("velanawa\u{1b}[2m › \u{1b}[0m");
+
+        loop {
+            match event::read() {
+                Ok(Event::Key(key)) => {
+                    if let Some(event) = self.handle_key(key) {
+                        return event;
+                    }
+                }
+                // Resize dan event lain tidak mengubah baris.
+                Ok(_) => {}
+                Err(_) => return InputEvent::Eof,
+            }
+        }
+    }
+
+    fn handle_key(&mut self, key: KeyEvent) -> Option<InputEvent> {
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        match key.code {
+            KeyCode::Char('c') if control => {
+                self.erase_menu();
+                print("\r\n");
+                return Some(InputEvent::Interrupt);
+            }
+            KeyCode::Char('d') if control && self.buffer.is_empty() => {
+                self.erase_menu();
+                print("\r\n");
+                return Some(InputEvent::Eof);
+            }
+            KeyCode::Enter => {
+                self.erase_menu();
+                print("\r\n");
+                let line = std::mem::take(&mut self.buffer);
+                return Some(InputEvent::Line(line));
+            }
+            KeyCode::Backspace => {
+                if self.buffer.pop().is_some() {
+                    print("\u{8} \u{8}");
+                    self.update_menu();
+                }
+                return None;
+            }
+            KeyCode::Char(character) => {
+                if control {
+                    return None;
+                }
+                self.buffer.push(character);
+                print(&character.to_string());
+            }
+            _ => return None,
+        }
+
+        self.update_menu();
+        None
+    }
+
+    fn read_piped(&mut self) -> InputEvent {
+        use std::io::BufRead;
+
+        self.buffer.clear();
+        let stdin = std::io::stdin();
+        let mut lock = stdin.lock();
+        let mut line = String::new();
+        match lock.read_line(&mut line) {
+            Ok(0) => InputEvent::Eof,
+            Ok(_) => InputEvent::Line(line.trim_end_matches(['\r', '\n']).to_string()),
+            Err(_) => InputEvent::Eof,
+        }
+    }
+
+    /// Menu hanya digambar saat hasilnya berubah; blok lama dihapus lebih dulu.
+    fn update_menu(&mut self) {
+        let entries = filter_commands(&self.commands, &self.buffer);
+        self.erase_menu();
+        if entries.is_empty() {
+            return;
+        }
+
+        let block = render_menu(&entries, self.columns, self.color);
+        let height = block.lines().count();
+        print(&format!("\n{block}\u{1b}[{height}A"));
+        self.menu_height = height;
+    }
+
+    fn erase_menu(&mut self) {
+        if self.menu_height == 0 {
+            return;
+        }
+
+        let height = self.menu_height;
+        print(&format!("\u{1b}[{height}B\u{1b}[J\u{1b}[{height}A"));
+        self.menu_height = 0;
+    }
+}
+
+impl Drop for Input {
+    fn drop(&mut self) {
+        if self.raw {
+            let _ = disable_raw_mode();
+        }
+    }
+}
+
+fn print(text: &str) {
+    use std::io::Write;
+    let stdout = std::io::stdout();
+    let mut lock = stdout.lock();
+    let _ = write!(lock, "{text}");
+    let _ = lock.flush();
+}

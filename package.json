@@ -1,6 +1,6 @@
 {
   "name": "velanawa",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Velanawa — AI coding agent untuk terminal: baca file, jalankan perintah, tinjau diff, dan jalankan test dengan persetujuan Anda.",
   "license": "MIT",
   "author": "Xavier",
@@ -19,7 +19,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "velanawa": "dist/cli/main.js"
+    "velanawa": "npm/bin/cli.js"
   },
   "exports": {
     ".": {
@@ -29,6 +29,7 @@
   },
   "files": [
     "dist",
+    "npm/bin",
     "LICENSE",
     "LICENSE.md",
     "THIRD_PARTY_NOTICES.md",
@@ -52,7 +53,10 @@
     "smoke": "node scripts/smoke.mjs",
     "release": "node scripts/release.mjs",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run build && npm run test && npm run smoke",
-    "debug": "node scripts/debug.mjs"
+    "debug": "node scripts/debug.mjs",
+    "rust:build": "cargo build --release --manifest-path rust/Cargo.toml",
+    "bundle": "node scripts/bundle-rust.mjs",
+    "parity": "node scripts/parity-rust.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
