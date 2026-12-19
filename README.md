@@ -189,6 +189,7 @@ Semua perintah menerima `--json` untuk otomasi.
 /agent    build|plan|lead|...   /sidebar  sessions | agents
 /attach   lampirkan file        /detach   hapus semua lampiran
 /sessions daftar sesi          /exit     keluar
+/update   cek & pasang versi terbaru dari npm
 ```
 
 Sesi berjalan di layar penuh (alternate screen), jadi scrollback terminal Anda
@@ -372,7 +373,8 @@ velanawa mcp test demo
 - Paket npm kini **hanya berisi launcher + biner Rust** (tanpa JavaScript CLI
   lama, tanpa dependency npm runtime).
 - Tool git masih **read-only** (status/diff/log/show).
-- Belum ada installer native, auto-update, atau telemetry.
+- Belum ada installer native atau telemetry. Update dilakukan lewat
+  `/update` (memanggil `npm install -g velanawa@latest`), bukan auto-update.
 - **Velanawa 1.5.x berjalan di atas biner Rust.** Paket npm membawa
   `npm/bin/<os>-<arch>/velanawa` dan launcher Node hanya meneruskan argumen,
   stdio, dan exit code. Semua perintah CLI, sesi interaktif, MCP, skill, dan

@@ -27,6 +27,7 @@ mod theme;
 #[allow(dead_code)]
 mod tools;
 mod ui;
+mod update;
 mod version;
 
 use std::process::ExitCode;

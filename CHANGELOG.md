@@ -7,6 +7,22 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-19
+
+### Ditambahkan
+
+- `/update` di sesi interaktif: menanyakan `registry.npmjs.org/velanawa/latest`,
+  menampilkan `Versi X (terbaru)` bila sudah mutakhir, atau
+  `Update tersedia A → B` lalu menjalankan `npm install -g velanawa@latest`.
+  Bila npm gagal, pesan errornya ditampilkan beserta perintah pasang manual.
+- Notice update di startup: baris
+  `Update tersedia: <versi> → <versi> · ketik /update` muncul setelah banner
+  ketika registry melaporkan versi lebih baru.
+- Cache cek versi di `data/update-check.json` (TTL 24 jam) supaya startup tidak
+  menunggu jaringan; `/update` selalu menanyakan registry dan memakai cache
+  hanya sebagai cadangan saat offline. Output yang dipipe tidak pernah
+  menyentuh jaringan.
+
 ## [1.5.1] — 2026-12-19
 
 ### Diperbaiki

@@ -44,7 +44,7 @@ use crate::ui::sidebar::{
 use crate::ui::usage::{format_usage, UsageSummary};
 
 /// Perintah lokal yang benar-benar tersedia (paritas `LOCAL_COMMANDS`).
-pub const LOCAL_COMMANDS: [(&str, &str); 19] = [
+pub const LOCAL_COMMANDS: [(&str, &str); 20] = [
     ("/help", "tampilkan bantuan ini"),
     ("/about", "identitas, versi, lisensi, dan lokasi data"),
     ("/version", "versi dan notice kepemilikan"),
@@ -72,6 +72,10 @@ pub const LOCAL_COMMANDS: [(&str, &str); 19] = [
     (
         "/connect",
         "hubungkan endpoint: /connect (daftar) atau /connect <nama>",
+    ),
+    (
+        "/update",
+        "cek versi terbaru dan pasang lewat npm bila tersedia",
     ),
     ("/clear", "bersihkan layar"),
     ("/exit", "keluar (alias: /quit)"),
@@ -177,6 +181,10 @@ pub fn run(
     let summary = ProviderSummary::load(&paths.config_dir);
 
     print_startup(theme, &workspace, &summary, interactive, columns);
+
+    if let Some(notice) = update_notice(theme, &paths.data_dir, interactive) {
+        crate::output::line(&notice);
+    }
 
     let store = SessionStore::new(&paths.data_dir);
     let session = match resume {
@@ -467,7 +475,7 @@ fn print_startup(
 
 fn print_local_help(theme: &Theme) {
     crate::output::line(&theme.bold("Perintah lokal"));
-    for (name, description) in LOCAL_COMMANDS.iter().take(18) {
+    for (name, description) in LOCAL_COMMANDS.iter() {
         crate::output::line(&format!("  {:<12} {description}", name));
     }
     crate::output::line("");
@@ -480,6 +488,85 @@ fn print_local_help(theme: &Theme) {
     crate::output::line(&theme.dim(
         "Kelola fallback lewat CLI: velanawa model fallback add|remove|list|clear <provider>/<model>.",
     ));
+}
+
+/** Baris notice bila ada versi lebih baru; `None` bila sudah terbaru. */
+fn update_notice(theme: &Theme, data_dir: &Path, allow_network: bool) -> Option<String> {
+    // Output yang dipipe tidak boleh menunggu jaringan; cache saja.
+    let latest = if allow_network {
+        crate::update::check(data_dir, std::time::Duration::from_secs(2))?
+    } else {
+        crate::update::cached_latest(data_dir)?
+    };
+    if !crate::update::is_newer(&latest, crate::version::VERSION) {
+        return None;
+    }
+
+    Some(theme.paint(
+        Color::Warning,
+        &format!(
+            "Update tersedia: {} → {} · ketik /update",
+            crate::version::VERSION,
+            sanitize(&latest)
+        ),
+    ))
+}
+
+/// `/update`: cek registry, lalu pasang versi terbaru bila tersedia.
+fn handle_update(state: &mut Session) {
+    crate::output::line(&state.theme.dim("Mencari versi terbaru…"));
+
+    // /update selalu bertanya ke registry; cache hanya cadangan saat offline.
+    let latest = crate::update::refresh(&state.paths.data_dir, std::time::Duration::from_secs(10));
+    let Some(latest) = latest else {
+        crate::output::error_line(&state.theme.paint(
+            Color::Error,
+            "Gagal memeriksa registry npm. Coba lagi nanti.",
+        ));
+        return;
+    };
+
+    if !crate::update::is_newer(&latest, crate::version::VERSION) {
+        crate::output::line(&format!(
+            "{} {} (terbaru)",
+            state.theme.paint(Color::Success, "Versi"),
+            crate::version::VERSION
+        ));
+        return;
+    }
+
+    crate::output::line(&format!(
+        "{} {} → {}",
+        state.theme.paint(Color::Warning, "Update tersedia"),
+        crate::version::VERSION,
+        sanitize(&latest)
+    ));
+    crate::output::line(
+        &state
+            .theme
+            .dim("Memasang lewat npm install -g velanawa@latest…"),
+    );
+
+    match crate::update::install_latest() {
+        Ok(_) => {
+            crate::output::line(&format!(
+                "{} {} · jalankan ulang \"velanawa\" untuk memakai versi baru.",
+                state.theme.paint(Color::Success, "Terpasang"),
+                sanitize(&latest)
+            ));
+        }
+        Err(message) => {
+            crate::output::error_line(&state.theme.paint(
+                Color::Error,
+                &format!("Gagal memasang: {}", sanitize(&message)),
+            ));
+            crate::output::line(
+                &state
+                    .theme
+                    .dim("Pasang manual: npm install -g velanawa@latest"),
+            );
+        }
+    }
 }
 
 fn free_instruction_notice(summary: &ProviderSummary) -> String {
@@ -818,6 +905,10 @@ fn handle_line(state: &mut Session, raw_line: &str) -> Outcome {
         "/doctor" => {
             let cwd = state.workspace.clone();
             crate::commands::doctor(&state.theme, &state.paths, &cwd, false, state.columns);
+            return Outcome::Continue;
+        }
+        "/update" => {
+            handle_update(state);
             return Outcome::Continue;
         }
         "/clear" => {
@@ -2184,6 +2275,7 @@ mod tests {
             "/sidebar",
             "/sessions",
             "/connect",
+            "/update",
             "/clear",
             "/exit",
         ] {
