@@ -5,8 +5,6 @@
 //! Paritas dengan `src/cli/ui/sidebar.ts`. Peran agent dipetakan ke profil
 //! subagent yang sama supaya delegasi tetap memakai allowlist tool yang benar.
 
-use crate::agent::subagent::SUBAGENT_PROFILES;
-
 pub const AGENT_ROLES: [&str; 6] = ["build", "plan", "lead", "explorer", "reviewer", "editor"];
 pub const SIDEBAR_PAGES: [&str; 2] = ["sessions", "agents"];
 
@@ -93,13 +91,6 @@ pub enum SidebarPage {
 }
 
 impl SidebarPage {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Sessions => "sessions",
-            Self::Agents => "agents",
-        }
-    }
-
     pub fn parse(input: &str) -> Option<Self> {
         match input.trim().to_lowercase().as_str() {
             "sessions" => Some(Self::Sessions),
@@ -228,7 +219,10 @@ fn clip(line: &str, width: usize) -> String {
 }
 
 /// Profil yang benar-benar dipakai delegasi; dipakai test kontrak.
+#[cfg(test)]
 pub fn delegated_profiles() -> Vec<&'static str> {
+    use crate::agent::subagent::SUBAGENT_PROFILES;
+
     let mut profiles: Vec<&'static str> = AGENT_ROLES
         .iter()
         .filter_map(|role| AgentRole::parse(role))

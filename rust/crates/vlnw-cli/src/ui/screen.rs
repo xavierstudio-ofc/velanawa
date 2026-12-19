@@ -8,9 +8,7 @@
 
 const ENTER: &str = "\u{1b}[?1049h";
 const LEAVE: &str = "\u{1b}[?1049l";
-const HIDE: &str = "\u{1b}[?25l";
 const SHOW: &str = "\u{1b}[?25h";
-const HOME_CLEAR: &str = "\u{1b}[H\u{1b}[J";
 
 /// Membungkus sesi dengan alternate screen; no-op bila bukan TTY.
 pub struct Screen {
@@ -29,10 +27,6 @@ impl Screen {
             interactive,
             closed: false,
         }
-    }
-
-    pub fn interactive(&self) -> bool {
-        self.interactive
     }
 
     /// Mengembalikan terminal ke layar asli; aman dipanggil berkali-kali.
@@ -56,12 +50,6 @@ impl Drop for Screen {
 fn flush() {
     use std::io::Write;
     let _ = std::io::stdout().flush();
-}
-
-/// Menggambar ulang seluruh layar dari daftar baris.
-pub fn paint_screen(lines: &[String]) {
-    println!("{HIDE}{HOME_CLEAR}{}{SHOW}", lines.join("\r\n"));
-    flush();
 }
 
 /// Memotong baris agar tidak melewati lebar terminal.

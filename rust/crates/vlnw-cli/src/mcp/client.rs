@@ -274,21 +274,12 @@ impl McpStdioClient {
         }
     }
 
-    pub fn connected(&self) -> bool {
-        self.shared.state.load(Ordering::SeqCst) == STATE_READY
-    }
-
     pub fn server_info(&self) -> Option<McpInitializeResult> {
         self.init.lock().ok().and_then(|guard| guard.clone())
     }
 
     pub fn pid(&self) -> Option<u32> {
         self.shared.pid.lock().ok().and_then(|guard| *guard)
-    }
-
-    /// Ringkasan stderr terakhir (sudah disanitasi dan di-redaksi).
-    pub fn stderr_summary(&self) -> String {
-        self.shared.stderr_summary()
     }
 
     /// Menjalankan proses server dan melakukan handshake MCP.

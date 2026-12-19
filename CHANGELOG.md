@@ -7,6 +7,28 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-19
+
+Pembersihan kode mati dan paritas TUI yang kurang: output command yang
+streaming kini benar-benar ditutup sebelum baris status, dan build Rust bersih
+tanpa warning.
+
+### Diperbaiki
+
+- Mirror output `run_shell` di sesi interaktif memakai satu `StreamMirror` yang
+  sama dengan sink provider lalu di-`flush()` pada `text_delta`,
+  `tool_call_start`, `tool_result`, dan akhir run — paritas Node
+  (`state.stream.flush()`); sebelumnya baris terakhir yang menggantung hilang
+  dan mirror dibuat terpisah dari sink.
+- Aksesori test-only (`exists`, `active`, `enabled`, `delegated_profiles`)
+  ditandai `#[cfg(test)]`; API yatim (`connected`, `stderr_summary` publik,
+  `describe_mcp_server_line`, `skipped_summary`, `paint_screen`, `Input::tty`,
+  `SidebarPage::as_str`, konstanta `HIDE`/`HOME_CLEAR`) dihapus.
+
+### Catatan
+
+- Build Rust kini **0 warning** (sebelumnya 17).
+
 ## [1.3.1] — 2026-12-19
 
 Perbaikan lintas platform dan rilis ulang agar paket npm membawa biner untuk

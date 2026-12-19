@@ -89,6 +89,7 @@ impl WorkingIndicator {
         }
     }
 
+    #[cfg(test)]
     pub fn active(&self) -> bool {
         self.shared.active.load(Ordering::Relaxed)
     }
@@ -177,6 +178,7 @@ impl StreamMirror {
         }
     }
 
+    #[cfg(test)]
     pub fn enabled(&self) -> bool {
         self.enabled
     }

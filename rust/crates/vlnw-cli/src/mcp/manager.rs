@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use crate::agent::tools::ToolRegistry;
 use crate::mcp::client::McpStdioClient;
-use crate::mcp::tools::{register_mcp_tools, RegisteredMcpTool, SkippedMcpTool};
+use crate::mcp::tools::{register_mcp_tools, RegisteredMcpTool};
 use crate::mcp::{
     McpDiscoveredTool, McpError, McpPermission, McpRejectedTool, McpServerConfig, McpServerInfo,
     McpToolDiscovery, McpTransport,
@@ -57,18 +57,6 @@ pub fn describe_mcp_source(server: &McpServerConfig) -> String {
     let mut parts = vec![server.command.clone()];
     parts.extend(server.args.iter().cloned());
     truncate(&sanitize(&parts.join(" ")), 240)
-}
-
-pub fn describe_mcp_server_line(server: &McpServerConfig) -> String {
-    format!(
-        "{} ({}) · {} · sumber: {} · permission: {} · {}",
-        server.id,
-        sanitize(&server.name),
-        server.transport.as_str(),
-        describe_mcp_source(server),
-        server.permission.as_str(),
-        if server.enabled { "enabled" } else { "disabled" }
-    )
 }
 
 struct ConnectionEntry {
@@ -302,15 +290,6 @@ impl McpManager {
     }
 }
 
-/// Ringkasan tool yang dilewati, dipakai CLI `mcp test`.
-pub fn skipped_summary(skipped: &[SkippedMcpTool]) -> String {
-    skipped
-        .iter()
-        .map(|tool| format!("{}: {}", sanitize(&tool.name), sanitize(&tool.reason)))
-        .collect::<Vec<_>>()
-        .join("; ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,15 +317,6 @@ mod tests {
         let source = describe_mcp_source(&config);
         assert_eq!(source, "node server.js");
         assert!(!source.contains("RAHASIA"));
-    }
-
-    #[test]
-    fn baris_server_memuat_status_dan_permission() {
-        let line = describe_mcp_server_line(&server("srv", McpPermission::Ask, true));
-        assert!(line.contains("srv (Nama srv)"));
-        assert!(line.contains("stdio"));
-        assert!(line.contains("permission: ask"));
-        assert!(line.contains("enabled"));
     }
 
     #[tokio::test]

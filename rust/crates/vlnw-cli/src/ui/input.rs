@@ -50,10 +50,6 @@ impl Input {
         }
     }
 
-    pub fn tty(&self) -> bool {
-        self.tty
-    }
-
     /// Membaca satu baris; `header` hanya dipakai pada TTY.
     pub fn read_line(&mut self, header: &str) -> InputEvent {
         if !self.tty {

@@ -31,6 +31,7 @@ impl McpConfigStore {
         }
     }
 
+    #[cfg(test)]
     pub fn exists(&self) -> bool {
         self.file_path.is_file()
     }

@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::agent::context::{build_system_prompt, load_project_instructions, SkillPromptEntry};
+use crate::agent::context::SkillPromptEntry;
 use crate::agent::effort::{
     AgentMode, EffortLevel, DEFAULT_AGENT_MODE, DEFAULT_EFFORT, EFFORT_LEVELS, PLAN_MODE_POLICY,
 };
@@ -23,7 +23,7 @@ use crate::agent::types::{AgentEvent, AgentStopReason, NoticeLevel, PolicyAction
 use crate::config::Protocol;
 use crate::config_store::ConfigStore;
 use crate::identity::{LICENSE_ID, OWNER_NOTICE, PRODUCT_NAME};
-use crate::mcp::manager::{describe_mcp_source, McpConnectionSummary, McpManager, McpNotice};
+use crate::mcp::manager::{McpConnectionSummary, McpManager, McpNotice};
 use crate::mcp::store::McpConfigStore;
 use crate::provider::registry::Registry;
 use crate::provider::{presets, Adapter, AdapterContext};
@@ -32,10 +32,9 @@ use crate::skills::{
 };
 use crate::terminal::sanitize;
 use crate::theme::{Color, Theme};
-use crate::tools::editor::detect_vscode;
 use crate::tools::process::OutputSink;
 use crate::tools::register::{register_all_tools, RegisterOptions};
-use crate::ui::activity::{describe_dispatch, WorkingIndicator};
+use crate::ui::activity::{describe_dispatch, StreamMirror, WorkingIndicator};
 use crate::ui::approval::build_approval_handler;
 use crate::ui::attachment::{format_bytes, inspect_attachment, render_attachments, Attachment};
 use crate::ui::input::{Input, InputEvent};
@@ -152,7 +151,7 @@ pub fn run(
     print_startup(theme, &workspace, &summary, interactive, columns);
 
     let store = SessionStore::new(&paths.data_dir);
-    let mut session = match resume {
+    let session = match resume {
         Some(id) => {
             let record = match store.get(id) {
                 Ok(Some(record)) => record,
@@ -1707,8 +1706,9 @@ fn run_instruction(state: &mut Session, line: &str) {
 
     let interactive = state.interactive;
     let working = WorkingIndicator::new(interactive);
+    let mirror = Arc::new(Mutex::new(StreamMirror::new(interactive)));
     let stream_sink: Option<OutputSink> = if interactive {
-        let mirror = Mutex::new(crate::ui::activity::StreamMirror::new(true));
+        let mirror = Arc::clone(&mirror);
         Some(Arc::new(move |chunk: &str| {
             if let Ok(mut mirror) = mirror.lock() {
                 mirror.push(chunk);
@@ -1716,6 +1716,12 @@ fn run_instruction(state: &mut Session, line: &str) {
         }))
     } else {
         None
+    };
+    // Output command yang menggantung ditutup sebelum baris status berikutnya.
+    let flush_stream = || {
+        if let Ok(mut mirror) = mirror.lock() {
+            mirror.flush();
+        }
     };
 
     // Approval membaca dari pembaca baris yang sama dengan prompt utama.
@@ -1830,11 +1836,13 @@ fn run_instruction(state: &mut Session, line: &str) {
             match event {
                 AgentEvent::TextDelta { text } => {
                     working.stop();
+                    flush_stream();
                     printed = true;
                     crate::output::raw(&sanitize(&text));
                 }
                 AgentEvent::ToolCallStart { name, .. } => {
                     working.stop();
+                    flush_stream();
                     if printed {
                         crate::output::line("");
                         printed = false;
@@ -1864,6 +1872,7 @@ fn run_instruction(state: &mut Session, line: &str) {
                 }
                 AgentEvent::ToolResult(result) => {
                     working.stop();
+                    flush_stream();
                     if printed {
                         crate::output::line("");
                         printed = false;
@@ -1949,6 +1958,7 @@ fn run_instruction(state: &mut Session, line: &str) {
     });
 
     working.stop();
+    flush_stream();
     let _ = cancel_tx.send(false);
 
     if let Ok(mut guard) = approval_input.lock() {
