@@ -201,12 +201,23 @@ impl ToolCoordinator {
         let outcome = match outcome {
             Some(Ok(outcome)) => outcome,
             Some(Err(message)) => {
-                let message = if message.trim().is_empty() {
+                let (detail_code, text) = match crate::tools::split_coded_tool_error(&message) {
+                    Some((code, message)) => (Some(code.to_string()), message.to_string()),
+                    None => (None, message),
+                };
+                let message = if text.trim().is_empty() {
                     "Tool gagal tanpa pesan error.".to_string()
                 } else {
-                    truncate(&message, 300)
+                    truncate(&text, 600)
                 };
-                return failure(call_id, name, ToolFailureCode::ToolFailed, message, started);
+                return failure_with_detail(
+                    call_id,
+                    name,
+                    ToolFailureCode::ToolFailed,
+                    detail_code,
+                    message,
+                    started,
+                );
             }
             None => {
                 return failure(
@@ -222,17 +233,41 @@ impl ToolCoordinator {
         };
 
         let limited = truncate_utf8(&outcome.output, self.budget.tool_output_bytes);
+        if outcome.is_error {
+            // Output error dari tool membawa kode stabil (mis. ERR_PATH_NOT_FOUND)
+            // yang harus sampai ke model dan UI, bukan diganti `tool_failed`.
+            let (detail_code, message) = match crate::tools::split_coded_tool_error(&limited.text) {
+                Some((code, message)) => (Some(code.to_string()), message.to_string()),
+                None => (None, limited.text.clone()),
+            };
+            let message = if message.trim().is_empty() {
+                "Tool melaporkan kegagalan tanpa pesan.".to_string()
+            } else {
+                truncate(&message, 2_000)
+            };
+            return ToolResult {
+                call_id: call_id.to_string(),
+                name: name.to_string(),
+                ok: false,
+                output: message.clone(),
+                duration_ms: started.elapsed().as_millis() as u64,
+                truncated: limited.truncated,
+                error: Some(ToolErrorInfo {
+                    code: ToolFailureCode::ToolFailed,
+                    detail_code,
+                    message,
+                }),
+            };
+        }
+
         ToolResult {
             call_id: call_id.to_string(),
             name: name.to_string(),
-            ok: !outcome.is_error,
+            ok: true,
             output: limited.text,
             duration_ms: started.elapsed().as_millis() as u64,
             truncated: limited.truncated,
-            error: outcome.is_error.then(|| ToolErrorInfo {
-                code: ToolFailureCode::ToolFailed,
-                message: "Tool melaporkan kegagalan.".to_string(),
-            }),
+            error: None,
         }
     }
 }
@@ -252,6 +287,17 @@ fn failure(
     message: impl Into<String>,
     started: Instant,
 ) -> ToolResult {
+    failure_with_detail(call_id, name, code, None, message, started)
+}
+
+fn failure_with_detail(
+    call_id: &str,
+    name: &str,
+    code: ToolFailureCode,
+    detail_code: Option<String>,
+    message: impl Into<String>,
+    started: Instant,
+) -> ToolResult {
     ToolResult {
         call_id: call_id.to_string(),
         name: name.to_string(),
@@ -261,6 +307,7 @@ fn failure(
         truncated: false,
         error: Some(ToolErrorInfo {
             code,
+            detail_code,
             message: message.into(),
         }),
     }

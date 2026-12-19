@@ -7,6 +7,36 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-19
+
+### Ditambahkan
+
+- TUI layar penuh dengan kolom chat: header (nama, versi, mode · effort · model,
+  workspace), sidebar kiri yang bisa berganti halaman (`/sidebar sessions|agents`),
+  panel **Chat** berbingkai, kotak **Input** berbingkai, dan bar status bawah.
+- Transkrip chat memuat pesan Anda (`› kamu`), balasan agent yang mengalir
+  (`✦ Velanawa`), tool yang berjalan (`⚒`) dan hasilnya (`✓`/`✗` beserta kode
+  error), notice, serta ringkasan turn/usage.
+- Menu slash muncul di dalam kotak input; kursor mengikuti input panjang
+  (menampilkan ekor baris), dan `PgUp`/`PgDn`/panah/`Home`/`End` menggulir
+  transkrip.
+- Output command (`run_shell`) mengalir ke baris tool yang sedang berjalan,
+  lalu diganti hasil lengkap saat tool selesai.
+- Semua output startup, perintah lokal, dan approval masuk ke kolom chat;
+  prompt approval memakai kotak input yang sama dengan label `jawab ›`.
+- Terminal yang di-resize langsung menggambar ulang layout (sidebar
+  disembunyikan di bawah 64 kolom, mode kompak di bawah 12 baris).
+
+### Diperbaiki
+
+- `read_file` untuk file yang tidak ada kini memberi kode `ERR_PATH_NOT_FOUND`
+  beserta saran `list_files`/`search_text` dan pengingat path relatif; direktori
+  memberi `ERR_NOT_A_FILE`.
+- Kegagalan tool yang dapat dipulihkan tidak lagi menambah hitungan
+  `consecutive_errors`; panggilan identik yang berulang berhenti sebagai
+  `repeated_tool_call`, bukan `berhenti: consecutive_errors`.
+- Info approval tidak lagi digambar sebagai error (`✗`) di kolom chat.
+
 ## [1.6.1] — 2026-12-19
 
 ### Diperbaiki

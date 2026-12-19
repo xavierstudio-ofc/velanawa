@@ -11,6 +11,7 @@ use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifier
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 
 use crate::ui::slash_menu::{filter_commands, render_menu};
+use crate::ui::tui::TuiHandle;
 
 /// Apakah stdin terhubung ke terminal.
 pub fn stdin_is_tty() -> bool {
@@ -34,6 +35,7 @@ pub struct Input {
     menu_height: usize,
     raw: bool,
     commands: Vec<(&'static str, &'static str)>,
+    tui: Option<TuiHandle>,
 }
 
 impl Input {
@@ -52,13 +54,23 @@ impl Input {
             menu_height: 0,
             raw,
             commands,
+            tui: None,
         }
     }
 
-    /// Membaca satu baris; `header` hanya dipakai pada TTY.
+    /// Memakai kotak input TUI layar penuh (bukan cetak inline).
+    pub fn with_tui(mut self, tui: TuiHandle) -> Self {
+        self.tui = Some(tui);
+        self
+    }
+
+    /// Membaca satu baris; `header` hanya dipakai pada TTY non-TUI.
     pub fn read_line(&mut self, header: &str) -> InputEvent {
         if !self.tty {
             return self.read_piped();
+        }
+        if let Some(tui) = self.tui.clone() {
+            return self.read_tui(&tui, header);
         }
 
         self.buffer.clear();
@@ -127,6 +139,86 @@ impl Input {
 
         self.update_menu();
         None
+    }
+
+    fn read_tui(&mut self, tui: &TuiHandle, header: &str) -> InputEvent {
+        let prompt = if header.trim().is_empty() {
+            "jawab › "
+        } else {
+            "velanawa › "
+        };
+        self.buffer.clear();
+        tui.begin_input(
+            prompt,
+            &self.buffer,
+            filter_commands(&self.commands, &self.buffer),
+        );
+
+        loop {
+            match event::read() {
+                Ok(Event::Key(key)) => {
+                    // Event Release Windows diabaikan supaya satu ketikan tidak
+                    // diproses dua kali; Repeat tetap dihitung.
+                    if key.kind == KeyEventKind::Release {
+                        continue;
+                    }
+                    let control = key.modifiers.contains(KeyModifiers::CONTROL);
+                    match key.code {
+                        KeyCode::Char('c') if control => {
+                            tui.end_input();
+                            return InputEvent::Interrupt;
+                        }
+                        KeyCode::Char('d') if control && self.buffer.is_empty() => {
+                            tui.end_input();
+                            return InputEvent::Eof;
+                        }
+                        KeyCode::Char('u') if control => {
+                            self.buffer.clear();
+                            tui.update_input(
+                                prompt,
+                                &self.buffer,
+                                filter_commands(&self.commands, &self.buffer),
+                            );
+                        }
+                        KeyCode::Char(character) if !control => {
+                            self.buffer.push(character);
+                            tui.update_input(
+                                prompt,
+                                &self.buffer,
+                                filter_commands(&self.commands, &self.buffer),
+                            );
+                        }
+                        KeyCode::Backspace => {
+                            if self.buffer.pop().is_some() {
+                                tui.update_input(
+                                    prompt,
+                                    &self.buffer,
+                                    filter_commands(&self.commands, &self.buffer),
+                                );
+                            }
+                        }
+                        KeyCode::Enter => {
+                            let line = std::mem::take(&mut self.buffer);
+                            tui.end_input();
+                            return InputEvent::Line(line);
+                        }
+                        KeyCode::PageUp => tui.scroll_page(1),
+                        KeyCode::PageDown => tui.scroll_page(-1),
+                        KeyCode::Home => tui.scroll_to_top(),
+                        KeyCode::End => tui.scroll_to_bottom(),
+                        KeyCode::Up => tui.scroll_by(1),
+                        KeyCode::Down => tui.scroll_by(-1),
+                        _ => {}
+                    }
+                }
+                Ok(Event::Resize(columns, rows)) => tui.resize(columns, rows),
+                Ok(_) => {}
+                Err(_) => {
+                    tui.end_input();
+                    return InputEvent::Eof;
+                }
+            }
+        }
     }
 
     fn read_piped(&mut self) -> InputEvent {

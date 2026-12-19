@@ -9,8 +9,10 @@
 pub mod activity;
 pub mod approval;
 pub mod attachment;
+pub mod chat;
 pub mod input;
 pub mod screen;
 pub mod sidebar;
 pub mod slash_menu;
+pub mod tui;
 pub mod usage;

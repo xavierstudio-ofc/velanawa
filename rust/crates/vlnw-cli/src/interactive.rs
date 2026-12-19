@@ -32,15 +32,16 @@ use crate::terminal::sanitize;
 use crate::theme::{Color, Theme};
 use crate::tools::process::OutputSink;
 use crate::tools::register::{register_all_tools, RegisterOptions};
-use crate::ui::activity::{describe_dispatch, StreamMirror, WorkingIndicator};
+use crate::ui::activity::{describe_dispatch, icon_for, StreamMirror, WorkingIndicator};
 use crate::ui::approval::build_approval_handler;
 use crate::ui::attachment::{format_bytes, inspect_attachment, render_attachments, Attachment};
 use crate::ui::input::{Input, InputEvent};
 use crate::ui::screen::{fit_line, status_line, Screen};
 use crate::ui::sidebar::{
     delegation_hint, is_read_only_agent, render_sidebar, AgentRole, SidebarPage, SidebarSession,
-    SidebarTask, SIDEBAR_PAGES,
+    SidebarSettings, SidebarTask, SIDEBAR_PAGES,
 };
+use crate::ui::tui::{sidebar_width, Tui, TuiContext, TuiHandle};
 use crate::ui::usage::{format_usage, UsageSummary};
 
 /// Perintah lokal yang benar-benar tersedia (paritas `LOCAL_COMMANDS`).
@@ -139,6 +140,7 @@ struct Session {
     interactive: bool,
     columns: usize,
     lines: Option<Input>,
+    tui: Option<TuiHandle>,
     cancel: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -180,17 +182,8 @@ pub fn run(
     let columns = crate::commands::columns();
     let summary = ProviderSummary::load(&paths.config_dir);
 
-    // Alternate screen dibuka SEBELUM banner: kalau dibuka sesudahnya, seluruh
-    // output startup (banner, provider, notice update) ikut terhapus dan layar
-    // tampak kosong. Drop Screen mengembalikan layar pada semua jalur keluar.
-    let mut screen = Screen::open(interactive);
-
-    print_startup(theme, &workspace, &summary, interactive, columns);
-
-    if let Some(notice) = update_notice(theme, &paths.data_dir, interactive) {
-        crate::output::line(&notice);
-    }
-
+    // Muat sesi dan validasi skill SEBELUM layar penuh dibuka supaya kegagalan
+    // awal tetap tercetak di layar normal dan tidak hilang bersama alternate screen.
     let store = SessionStore::new(&paths.data_dir);
     let session = match resume {
         Some(id) => {
@@ -209,25 +202,28 @@ pub fn run(
                 }
             };
             let restored = SessionLog::restore(&record);
-            crate::output::line(
-                &theme.dim(&format!("Session dilanjutkan: {}", sanitize(&restored.id))),
-            );
+            let mut prelude = Vec::new();
+            prelude.push(theme.dim(&format!("Session dilanjutkan: {}", sanitize(&restored.id))));
             if record.corrupted > 0 {
-                crate::output::line(&theme.paint(
+                prelude.push(theme.paint(
                     Color::Warning,
                     &format!("{} baris rusak dilewati saat memuat", record.corrupted),
                 ));
             }
-            restored
+            (restored, prelude)
         }
-        None => SessionLog::new(
-            crate::agent::session::new_session_id(),
-            SessionMeta {
-                workspace: workspace.to_string_lossy().to_string(),
-                ..SessionMeta::default()
-            },
+        None => (
+            SessionLog::new(
+                crate::agent::session::new_session_id(),
+                SessionMeta {
+                    workspace: workspace.to_string_lossy().to_string(),
+                    ..SessionMeta::default()
+                },
+            ),
+            Vec::new(),
         ),
     };
+    let (session, mut prelude) = session;
 
     let skills = discover_skills(&workspace, &paths.config_dir, SkillLimits::default());
     let mut selected = Vec::new();
@@ -265,8 +261,46 @@ pub fn run(
             })
             .collect::<Vec<_>>()
             .join(", ");
-        crate::output::line(&theme.dim(&format!("Skill terpilih: {list}")));
+        prelude.push(theme.dim(&format!("Skill terpilih: {list}")));
     }
+
+    // Alternate screen dibuka SEBELUM banner. Saat stdout/stdin TTY, TUI
+    // layar penuh mengambil alih output (lewat sink di crate::output) dan
+    // seluruh banner/notice/perintah lokal masuk ke kolom chat.
+    let mut screen = Screen::open(interactive);
+    let initial_context = TuiContext {
+        brand: format!("{PRODUCT_NAME} {}", crate::version::VERSION),
+        status: format!(
+            "{} · effort {} · {}",
+            DEFAULT_AGENT_MODE.as_str(),
+            DEFAULT_EFFORT.as_str(),
+            summary
+                .default_label
+                .as_deref()
+                .unwrap_or("belum ada model")
+        ),
+        workspace: workspace.to_string_lossy().to_string(),
+        sidebar_lines: Vec::new(),
+    };
+    let mut tui = if interactive {
+        Some(Tui::new(*theme, initial_context, columns))
+    } else {
+        None
+    };
+
+    let startup_columns = match &tui {
+        Some(tui) => tui_content_width(tui.width()),
+        None => columns,
+    };
+    print_startup(theme, &workspace, &summary, interactive, startup_columns);
+
+    if let Some(notice) = update_notice(theme, &paths.data_dir, interactive) {
+        crate::output::line(&notice);
+    }
+    for line in &prelude {
+        crate::output::line(line);
+    }
+    prelude.clear();
 
     let board = Arc::new(Mutex::new(TaskBoard::new()));
     let tools = match build_tools(&workspace, &paths.config_dir, &board) {
@@ -283,6 +317,10 @@ pub fn run(
     let mcp = connect_mcp(theme, paths, &workspace, tools.duplicate());
 
     let line_commands: Vec<(&'static str, &'static str)> = LOCAL_COMMANDS.to_vec();
+    let mut input = Input::new(interactive, columns, theme.enabled(), line_commands);
+    if let Some(tui) = &tui {
+        input = input.with_tui(tui.handle());
+    }
 
     let mut state = Session {
         workspace,
@@ -308,14 +346,11 @@ pub fn run(
         stdin_is_tty,
         interactive,
         columns,
-        lines: Some(Input::new(
-            interactive,
-            columns,
-            theme.enabled(),
-            line_commands,
-        )),
+        lines: Some(input),
+        tui: tui.as_ref().map(Tui::handle),
         cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
+    state.refresh_tui();
 
     if state.mcp.is_some() {
         if let Some(manager) = &state.mcp {
@@ -333,7 +368,11 @@ pub fn run(
     crate::output::line(&theme.dim("/help untuk perintah lokal · /exit untuk keluar"));
 
     let exit_code = loop_input(&mut state, &mut screen);
+    state.shutdown_tui();
     screen.close();
+    if let Some(mut active_tui) = tui.take() {
+        active_tui.shutdown();
+    }
 
     if let Some(manager) = &mut state.mcp {
         if let Some(input) = state.lines.take() {
@@ -352,7 +391,9 @@ pub fn run(
 
 /// Loop baca-perintah; dipisah supaya cleanup selalu terjadi lewat `run`.
 fn loop_input(state: &mut Session, screen: &mut Screen) -> i32 {
-    // Header status digambar ulang sebelum tiap prompt (paritas Node).
+    // Header status digambar ulang sebelum tiap prompt (paritas Node). Pada
+    // TUI, input membaca di kotak input layar penuh dan pesan pengguna dicatat
+    // ke transkrip sebelum diproses.
     loop {
         let header = state.header();
         let event = state
@@ -364,14 +405,39 @@ fn loop_input(state: &mut Session, screen: &mut Screen) -> i32 {
         match event {
             InputEvent::Eof => break,
             InputEvent::Interrupt => {
-                crate::output::line("");
-                crate::output::line(&state.theme.paint(Color::Warning, "Dibatalkan."));
-                screen.close();
+                if state.tui.is_some() {
+                    state.shutdown_tui();
+                    let _ = crossterm::terminal::disable_raw_mode();
+                    screen.close();
+                    crate::output::line(&state.theme.paint(Color::Warning, "Dibatalkan."));
+                } else {
+                    crate::output::line("");
+                    crate::output::line(&state.theme.paint(Color::Warning, "Dibatalkan."));
+                    screen.close();
+                }
                 return 130;
             }
             InputEvent::Line(line) => {
-                if handle_line(state, &line) == Outcome::Exit {
-                    crate::output::line(&state.theme.dim("Sampai jumpa."));
+                let tui_mode = state.tui.is_some();
+                if tui_mode && !line.trim().is_empty() {
+                    if let Some(tui) = &state.tui {
+                        tui.push_user(line.trim());
+                    }
+                }
+                let outcome = handle_line(state, &line);
+                if let Some(tui) = &state.tui {
+                    tui.finish_output();
+                }
+                state.refresh_tui();
+                if outcome == Outcome::Exit {
+                    if tui_mode {
+                        state.shutdown_tui();
+                        let _ = crossterm::terminal::disable_raw_mode();
+                        screen.close();
+                        crate::output::line(&state.theme.dim("Sampai jumpa."));
+                    } else {
+                        crate::output::line(&state.theme.dim("Sampai jumpa."));
+                    }
                     break;
                 }
             }
@@ -423,6 +489,104 @@ impl Session {
             InputEvent::Line(line) => Some(line),
             _ => None,
         }
+    }
+
+    fn tui_context(&self) -> TuiContext {
+        let model = header_model_label(
+            self.active
+                .as_ref()
+                .map(|active| (active.provider_id.as_str(), active.model_id.as_str())),
+            &self.summary,
+        );
+        let active_id = self
+            .session
+            .lock()
+            .map(|session| session.id.clone())
+            .unwrap_or_default();
+        let sessions = self
+            .store
+            .list()
+            .into_iter()
+            .take(6)
+            .map(|entry| SidebarSession {
+                active: entry.id == active_id,
+                id: entry.id,
+                event_count: entry.event_count as u64,
+            })
+            .collect::<Vec<_>>();
+        let tasks = self
+            .board
+            .lock()
+            .map(|board| {
+                board
+                    .list()
+                    .into_iter()
+                    .map(|task| SidebarTask {
+                        agent: task.agent,
+                        objective: task.objective,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let sidebar_w = self
+            .tui
+            .as_ref()
+            .map(|tui| sidebar_width(tui.width()))
+            .unwrap_or(0);
+        let sidebar_render_width = if sidebar_w > 0 { sidebar_w } else { 30 };
+        let sidebar_lines = render_sidebar(
+            self.sidebar,
+            &sessions,
+            &SidebarSettings {
+                mode: self.mode.as_str().to_string(),
+                effort: self.effort.as_str().to_string(),
+                model: model.clone(),
+                workspace: self.workspace.to_string_lossy().to_string(),
+            },
+            self.agent,
+            sidebar_render_width,
+            &tasks,
+        );
+
+        TuiContext {
+            brand: format!("{PRODUCT_NAME} {}", crate::version::VERSION),
+            status: format!(
+                "{} · effort {} · {}",
+                self.mode.as_str(),
+                self.effort.as_str(),
+                model.as_deref().unwrap_or("belum ada model")
+            ),
+            workspace: self.workspace.to_string_lossy().to_string(),
+            sidebar_lines,
+        }
+    }
+
+    fn refresh_tui(&self) {
+        if let Some(tui) = &self.tui {
+            tui.update_context(self.tui_context());
+        }
+    }
+
+    fn shutdown_tui(&self) {
+        if let Some(tui) = &self.tui {
+            tui.shutdown();
+        }
+    }
+}
+
+/// Lebar konten kolom chat untuk terminal tertentu; dipakai memilih banner
+/// dan menghitung layout.
+fn tui_content_width(width: usize) -> usize {
+    let sidebar = sidebar_width(width);
+    let main = if sidebar > 0 {
+        width.saturating_sub(sidebar + 1)
+    } else {
+        width
+    };
+    if width >= 64 {
+        main.saturating_sub(4).max(1)
+    } else {
+        main.saturating_sub(1).max(1)
     }
 }
 
@@ -927,7 +1091,9 @@ fn handle_line(state: &mut Session, raw_line: &str) -> Outcome {
             return Outcome::Continue;
         }
         "/clear" => {
-            if state.interactive {
+            if let Some(tui) = &state.tui {
+                tui.clear();
+            } else if state.interactive {
                 crate::output::raw("\u{1b}[2J\u{1b}[3J\u{1b}[H");
             } else {
                 crate::output::raw("\n");
@@ -1333,6 +1499,18 @@ fn handle_sidebar(state: &mut Session, line: &str) {
             return;
         };
         state.sidebar = page;
+    }
+
+    if state.tui.is_some() {
+        state.refresh_tui();
+        let (page, note) = match state.sidebar {
+            SidebarPage::Sessions => ("sessions", "sesi · mode/effort/model dan daftar sesi"),
+            SidebarPage::Agents => ("agents", "agent · peran aktif dan tugas subagent"),
+        };
+        crate::output::line(&state.theme.dim(&format!(
+            "Sidebar: {page} ({note}) · /sidebar sessions|agents"
+        )));
+        return;
     }
 
     let active_id = state
@@ -1938,9 +2116,16 @@ fn run_instruction(state: &mut Session, line: &str) {
     }
 
     let interactive = state.interactive;
-    let working = WorkingIndicator::new(interactive);
-    let mirror = Arc::new(Mutex::new(StreamMirror::new(interactive)));
-    let stream_sink: Option<OutputSink> = if interactive {
+    let tui = state.tui.clone();
+    // Pada TUI, indikator tidak menulis langsung ke stderr/stdout: status kerja
+    // dan output tool digambar di dalam layout layar penuh. Output command
+    // dialirkan ke baris tool yang sedang berjalan supaya tetap terlihat hidup.
+    let working = WorkingIndicator::new(interactive && tui.is_none());
+    let mirror = Arc::new(Mutex::new(StreamMirror::new(interactive && tui.is_none())));
+    let stream_sink: Option<OutputSink> = if let Some(tui) = &tui {
+        let tui = tui.clone();
+        Some(Arc::new(move |chunk: &str| tui.tool_chunk(chunk)))
+    } else if interactive {
         let mirror = Arc::clone(&mirror);
         Some(Arc::new(move |chunk: &str| {
             if let Ok(mut mirror) = mirror.lock() {
@@ -2054,7 +2239,15 @@ fn run_instruction(state: &mut Session, line: &str) {
         }
     }
 
-    working.start(state.agent.as_str(), "berpikir");
+    if let Some(tui) = &tui {
+        tui.set_working(Some(format!(
+            "{} {} · berpikir",
+            icon_for(state.agent.as_str()),
+            state.agent.as_str()
+        )));
+    } else {
+        working.start(state.agent.as_str(), "berpikir");
+    }
 
     let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
     state
@@ -2066,139 +2259,193 @@ fn run_instruction(state: &mut Session, line: &str) {
     let mut iterations = 0u32;
     let mut usage: Option<UsageSummary> = None;
 
-    let result = block_on(async {
-        crate::agent::loop_::run_agent(&instruction, options, &mut cancel_rx, &mut |event| {
-            match event {
-                AgentEvent::TextDelta { text } => {
-                    working.stop();
-                    flush_stream();
-                    printed = true;
-                    crate::output::raw(&sanitize(&text));
-                }
-                AgentEvent::ToolCallStart { name, .. } => {
-                    working.stop();
-                    flush_stream();
-                    if printed {
-                        crate::output::line("");
-                        printed = false;
-                    }
-                    if name != "subagent_run" {
-                        crate::output::error_line(
-                            &state.theme.dim(&format!("tool: {}", sanitize(&name))),
-                        );
-                    }
-                    working.start(
-                        state.agent.as_str(),
-                        if name == "subagent_run" {
-                            "mendelegasikan"
+    let result =
+        block_on(async {
+            crate::agent::loop_::run_agent(&instruction, options, &mut cancel_rx, &mut |event| {
+                match event {
+                    AgentEvent::TextDelta { text } => {
+                        if let Some(tui) = &tui {
+                            tui.assistant_delta(&text);
+                            tui.set_working(Some(format!(
+                                "{} {} · menulis",
+                                icon_for(state.agent.as_str()),
+                                state.agent.as_str()
+                            )));
                         } else {
-                            "bekerja"
-                        },
-                    );
-                }
-                AgentEvent::ToolCall {
-                    name, arguments, ..
-                } => {
-                    if name == "subagent_run" {
-                        working.stop();
-                        if printed {
-                            crate::output::line("");
-                            printed = false;
+                            working.stop();
+                            flush_stream();
+                            printed = true;
+                            crate::output::raw(&sanitize(&text));
                         }
-                        crate::output::error_line(
-                            &state
-                                .theme
-                                .dim(&describe_dispatch(state.agent.as_str(), &arguments)),
-                        );
                     }
-                }
-                AgentEvent::ToolResult(result) => {
-                    working.stop();
-                    flush_stream();
-                    if printed {
-                        crate::output::line("");
-                        printed = false;
+                    AgentEvent::ToolCallStart { id, name } => {
+                        if let Some(tui) = &tui {
+                            tui.tool_start(&id, &name);
+                            tui.set_working(Some(format!(
+                                "{} {} · {}",
+                                icon_for(state.agent.as_str()),
+                                state.agent.as_str(),
+                                if name == "subagent_run" {
+                                    "mendelegasikan"
+                                } else {
+                                    "bekerja"
+                                }
+                            )));
+                        } else {
+                            working.stop();
+                            flush_stream();
+                            if printed {
+                                crate::output::line("");
+                                printed = false;
+                            }
+                            if name != "subagent_run" {
+                                crate::output::error_line(
+                                    &state.theme.dim(&format!("tool: {}", sanitize(&name))),
+                                );
+                            }
+                            working.start(
+                                state.agent.as_str(),
+                                if name == "subagent_run" {
+                                    "mendelegasikan"
+                                } else {
+                                    "bekerja"
+                                },
+                            );
+                        }
                     }
+                    AgentEvent::ToolCall {
+                        id,
+                        name,
+                        arguments,
+                    } => {
+                        if let Some(tui) = &tui {
+                            if name == "subagent_run" {
+                                tui.tool_dispatch(
+                                    &id,
+                                    &describe_dispatch(state.agent.as_str(), &arguments),
+                                );
+                            }
+                        } else if name == "subagent_run" {
+                            working.stop();
+                            if printed {
+                                crate::output::line("");
+                                printed = false;
+                            }
+                            crate::output::error_line(
+                                &state
+                                    .theme
+                                    .dim(&describe_dispatch(state.agent.as_str(), &arguments)),
+                            );
+                        }
+                    }
+                    AgentEvent::ToolResult(result) => {
+                        if let Some(tui) = &tui {
+                            tui.tool_result(&result);
+                            tui.set_working(Some(format!(
+                                "{} {} · berpikir",
+                                icon_for(state.agent.as_str()),
+                                state.agent.as_str()
+                            )));
+                        } else {
+                            working.stop();
+                            flush_stream();
+                            if printed {
+                                crate::output::line("");
+                                printed = false;
+                            }
 
-                    if result.ok {
-                        crate::output::error_line(
-                            &state
-                                .theme
-                                .dim(&format!("✓ {} ({} ms)", result.name, result.duration_ms)),
-                        );
-                    } else {
-                        crate::output::error_line(&state.theme.paint(
-                            Color::Warning,
-                            &format!(
-                                "✗ {}: {}",
-                                result.name,
-                                result
+                            if result.ok {
+                                crate::output::error_line(&state.theme.dim(&format!(
+                                    "✓ {} ({} ms)",
+                                    result.name, result.duration_ms
+                                )));
+                            } else {
+                                let code = result
                                     .error
                                     .as_ref()
-                                    .map(|error| error.code.as_str())
-                                    .unwrap_or("gagal")
-                            ),
-                        ));
-                        if !result.output.trim().is_empty() {
-                            crate::output::error_line(&sanitize(&result.output));
-                        } else if let Some(error) = &result.error {
-                            crate::output::error_line(&sanitize(&error.message));
-                        }
-                    }
+                                    .map(|error| {
+                                        error.detail_code.as_deref().unwrap_or(error.code.as_str())
+                                    })
+                                    .unwrap_or("gagal");
+                                crate::output::error_line(&state.theme.paint(
+                                    Color::Warning,
+                                    &format!("✗ {}: {}", result.name, code),
+                                ));
+                                if !result.output.trim().is_empty() {
+                                    crate::output::error_line(&sanitize(&result.output));
+                                } else if let Some(error) = &result.error {
+                                    crate::output::error_line(&sanitize(&error.message));
+                                }
+                            }
 
-                    let is_diff_tool =
-                        ["create_file", "edit_file", "apply_patch"].contains(&result.name.as_str());
-                    if result.ok && is_diff_tool && result.output.contains("--- ") {
-                        for line in result.output.split('\n') {
-                            crate::output::error_line(&sanitize(line));
-                        }
-                    }
+                            let is_diff_tool = ["create_file", "edit_file", "apply_patch"]
+                                .contains(&result.name.as_str());
+                            if result.ok && is_diff_tool && result.output.contains("--- ") {
+                                for line in result.output.split('\n') {
+                                    crate::output::error_line(&sanitize(line));
+                                }
+                            }
 
-                    if result.ok && (result.name == "run_shell" || result.name == "final_report") {
-                        for line in result.output.split('\n') {
-                            crate::output::error_line(&sanitize(line));
+                            if result.ok
+                                && (result.name == "run_shell" || result.name == "final_report")
+                            {
+                                for line in result.output.split('\n') {
+                                    crate::output::error_line(&sanitize(line));
+                                }
+                            }
                         }
                     }
-                }
-                AgentEvent::Notice { level, message } => {
-                    if printed {
-                        crate::output::line("");
-                        printed = false;
+                    AgentEvent::Notice { level, message } => {
+                        if let Some(tui) = &tui {
+                            tui.notice(level, &message);
+                        } else {
+                            if printed {
+                                crate::output::line("");
+                                printed = false;
+                            }
+                            let label = match level {
+                                NoticeLevel::Warning => "warning",
+                                NoticeLevel::Info => "info",
+                            };
+                            crate::output::error_line(
+                                &state.theme.dim(&format!("{label}: {}", sanitize(&message))),
+                            );
+                        }
                     }
-                    let label = match level {
-                        NoticeLevel::Warning => "warning",
-                        NoticeLevel::Info => "info",
-                    };
-                    crate::output::error_line(
-                        &state.theme.dim(&format!("{label}: {}", sanitize(&message))),
-                    );
-                }
-                AgentEvent::Completed {
-                    stop_reason: reason,
-                    iterations: turns,
-                    input_tokens,
-                    output_tokens,
-                    error,
-                    ..
-                } => {
-                    stop_reason = Some(reason);
-                    iterations = turns;
-                    usage = Some(UsageSummary {
+                    AgentEvent::Completed {
+                        stop_reason: reason,
+                        iterations: turns,
                         input_tokens,
                         output_tokens,
-                    });
-                    if let Some(error) = error {
-                        crate::output::error_line(&state.theme.paint(
-                            Color::Error,
-                            &format!("{}: {}", error.category, sanitize(&error.message)),
-                        ));
+                        error,
+                        ..
+                    } => {
+                        stop_reason = Some(reason);
+                        iterations = turns;
+                        usage = Some(UsageSummary {
+                            input_tokens,
+                            output_tokens,
+                        });
+                        if let Some(error) = error {
+                            if let Some(tui) = &tui {
+                                tui.push_error(&format!(
+                                    "{}: {}",
+                                    error.category,
+                                    sanitize(&error.message)
+                                ));
+                            } else {
+                                crate::output::error_line(&state.theme.paint(
+                                    Color::Error,
+                                    &format!("{}: {}", error.category, sanitize(&error.message)),
+                                ));
+                            }
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
-            }
-        })
-        .await
-    });
+            })
+            .await
+        });
 
     working.stop();
     flush_stream();
@@ -2208,17 +2455,28 @@ fn run_instruction(state: &mut Session, line: &str) {
         state.lines = guard.take();
     }
 
+    if let Some(tui) = &tui {
+        tui.finish_assistant();
+        tui.set_working(None);
+    }
+
     match result {
         Ok(()) => {}
         Err(error) => {
-            if printed {
-                crate::output::line("");
+            if let Some(tui) = &tui {
+                tui.push_error(&format!("Error: {}", sanitize(&error.message)));
+                tui.finish_output();
+                state.refresh_tui();
+            } else {
+                if printed {
+                    crate::output::line("");
+                }
+                crate::output::error_line(&format!(
+                    "{}: {}",
+                    state.theme.paint(Color::Error, "Error"),
+                    sanitize(&error.message)
+                ));
             }
-            crate::output::error_line(&format!(
-                "{}: {}",
-                state.theme.paint(Color::Error, "Error"),
-                sanitize(&error.message)
-            ));
             return;
         }
     }
@@ -2230,20 +2488,27 @@ fn run_instruction(state: &mut Session, line: &str) {
     // Lampiran terpakai sekali: instruksi berikutnya mulai dari daftar kosong.
     state.attachments.clear();
 
-    match stop_reason {
-        Some(AgentStopReason::Completed) => crate::output::line(&state.theme.dim("selesai")),
-        Some(reason) => crate::output::line(
-            &state
-                .theme
-                .paint(Color::Warning, &format!("berhenti: {}", reason.as_str())),
-        ),
-        None => {}
-    }
-    if stop_reason == Some(AgentStopReason::Completed) {
-        crate::output::line(&state.theme.dim(&format!("{iterations} turn")));
-    }
+    if let Some(tui) = &tui {
+        let meta = tui_stop_meta(stop_reason, iterations, usage);
+        let warning = matches!(stop_reason, Some(reason) if reason != AgentStopReason::Completed);
+        tui.push_meta(&meta, warning);
+        tui.finish_output();
+    } else {
+        match stop_reason {
+            Some(AgentStopReason::Completed) => crate::output::line(&state.theme.dim("selesai")),
+            Some(reason) => crate::output::line(
+                &state
+                    .theme
+                    .paint(Color::Warning, &format!("berhenti: {}", reason.as_str())),
+            ),
+            None => {}
+        }
+        if stop_reason == Some(AgentStopReason::Completed) {
+            crate::output::line(&state.theme.dim(&format!("{iterations} turn")));
+        }
 
-    crate::output::line(&state.theme.dim(&format_usage(usage)));
+        crate::output::line(&state.theme.dim(&format_usage(usage)));
+    }
 
     let session = state.session.lock().map(|session| session.clone());
     if let Ok(session) = session {
@@ -2256,6 +2521,26 @@ fn run_instruction(state: &mut Session, line: &str) {
     }
 
     state.active = Some(active);
+    state.refresh_tui();
+}
+
+/// Ringkasan akhir run untuk baris meta di kolom chat TUI.
+fn tui_stop_meta(
+    stop_reason: Option<AgentStopReason>,
+    iterations: u32,
+    usage: Option<UsageSummary>,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    match stop_reason {
+        Some(AgentStopReason::Completed) => {
+            parts.push("selesai".to_string());
+            parts.push(format!("{iterations} turn"));
+        }
+        Some(reason) => parts.push(format!("berhenti: {}", reason.as_str())),
+        None => {}
+    }
+    parts.push(format_usage(usage));
+    parts.join(" · ")
 }
 
 /// Dipakai test untuk memastikan konstanta tetap sinkron dengan Node.

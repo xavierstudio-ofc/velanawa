@@ -890,15 +890,31 @@ fn run_read_file(
     limits: &FilesystemLimits,
     input: &Value,
 ) -> Result<ToolOutcome, String> {
-    let relative = input::string(input, "path").map_err(to_message)?;
-    let target = workspace
-        .resolve(PathMode::Read, &relative)
-        .map_err(to_message)?;
+    let relative = match input::string(input, "path") {
+        Ok(value) => value,
+        Err(error) => return Ok(failure(error.code, error.message)),
+    };
+    let target = match workspace.resolve(PathMode::Read, &relative) {
+        Ok(target) => target,
+        Err(error) if error.code == "ERR_PATH_NOT_FOUND" => {
+            return Ok(failure(
+                error.code,
+                format!(
+                    "{} File tidak ada di workspace. Periksa path relatif terhadap root workspace, lalu panggil list_files atau search_text untuk menemukan file yang benar.",
+                    error.message
+                ),
+            ));
+        }
+        Err(error) => return Ok(failure(error.code, error.message)),
+    };
 
     if target.kind != PathKind::File {
         return Ok(failure(
             "ERR_NOT_A_FILE",
-            format!("Path \"{}\" bukan file reguler.", short(&target.relative)),
+            format!(
+                "Path \"{}\" bukan file reguler (mungkin direktori). Gunakan list_files untuk melihat isinya.",
+                short(&target.relative)
+            ),
         ));
     }
 
@@ -1806,14 +1822,15 @@ fn run_delete_file(
     })
 }
 
-/// Error internal menjadi hasil tool, bukan panic: model harus melihat pesan.
-fn to_message(error: impl std::fmt::Display) -> String {
-    error.to_string()
+/// Error internal menjadi hasil tool, bukan panic: model harus melihat pesan
+/// beserta kode stabilnya (mis. `ERR_PATH_NOT_FOUND`).
+fn to_message(error: impl crate::tools::CodedToolFailure) -> String {
+    crate::tools::coded_tool_error(error.failure_code(), error.failure_message())
 }
 
-fn failure(_code: &'static str, message: impl Into<String>) -> ToolOutcome {
+fn failure(code: &'static str, message: impl Into<String>) -> ToolOutcome {
     ToolOutcome {
-        output: message.into(),
+        output: crate::tools::coded_tool_error(code, message),
         is_error: true,
     }
 }
@@ -1936,6 +1953,40 @@ mod tests {
 
         let message = error_of(run_read_file(&workspace, &limits, &json!({"path": ".env"})));
         assert!(message.contains("sensitif"), "{message}");
+    }
+
+    #[test]
+    fn read_file_hilang_membawa_kode_dan_saran() {
+        let (workspace, dir, limits) = setup("missing");
+        std::fs::write(dir.join("ada.txt"), "isi").unwrap();
+
+        let result = run_read_file(&workspace, &limits, &json!({"path": "a.txt"})).unwrap();
+        assert!(result.is_error);
+        let (code, message) = crate::tools::split_coded_tool_error(&result.output)
+            .expect("output error harus membawa kode terstruktur");
+        assert_eq!(code, "ERR_PATH_NOT_FOUND");
+        assert!(message.contains("tidak ditemukan"), "{message}");
+        assert!(message.contains("list_files"), "{message}");
+        assert!(
+            !message.contains("ada.txt"),
+            "pesan tidak boleh membocorkan isi lain"
+        );
+
+        let ok = run_read_file(&workspace, &limits, &json!({"path": "ada.txt"})).unwrap();
+        assert!(!ok.is_error);
+        assert!(ok.output.contains("isi"));
+    }
+
+    #[test]
+    fn read_file_direktori_memberi_saran_list_files() {
+        let (workspace, dir, limits) = setup("dirread");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+
+        let result = run_read_file(&workspace, &limits, &json!({"path": "src"})).unwrap();
+        assert!(result.is_error);
+        let (code, message) = crate::tools::split_coded_tool_error(&result.output).unwrap();
+        assert_eq!(code, "ERR_NOT_A_FILE");
+        assert!(message.contains("list_files"), "{message}");
     }
 
     #[test]

@@ -193,9 +193,21 @@ Semua perintah menerima `--json` untuk otomasi.
 ```
 
 Sesi berjalan di layar penuh (alternate screen), jadi scrollback terminal Anda
-kembali utuh setelah keluar. Baris status di atas prompt selalu menunjukkan
-`mode · effort · model · folder`. Output yang dipipe tidak menerima escape
-sequence sama sekali.
+kembali utuh setelah keluar. Tata letaknya:
+
+- **header** — nama + versi, `mode · effort · model`, dan folder workspace;
+- **sidebar kiri** (22–30 kolom) — setting aktif dan sesi tersimpan, atau daftar
+  agent saat `/sidebar agents`;
+- **kolom Chat** berbingkai — banner, pesan Anda (`› kamu`), balasan agent
+  (`✦ Velanawa`), tool (`✓`/`✗` + kode error), notice, dan ringkasan turn;
+- **kotak Input** — prompt `velanawa ›` (atau `jawab ›` saat approval) dan menu
+  slash di dalam kotak;
+- **bar status** — indikator kerja berputar dan hint gulir.
+
+Gulir transkrip dengan `PgUp`/`PgDn`, panah atas/bawah, `Home`, dan `End`.
+`End` atau `PgDn` sampai dasar kembali mengikuti output baru. Sidebar
+disembunyikan pada terminal di bawah 64 kolom, dan layout beralih ke mode
+kompak di bawah 12 baris. Output yang dipipe tetap polos tanpa escape sequence.
 
 `/agent` memilih peran yang memimpin sesi: `build` menulis file, `plan` hanya
 membaca, `lead` memecah tugas dan mendelegasikannya ke `explorer`, `reviewer`,
@@ -206,14 +218,15 @@ mengaktifkan mode plan.
 `/sidebar agents` menampilkan semua agent beserta peran dan agent yang aktif.
 Agent yang sedang memegang tugas ditandai `◐` beserta objective-nya.
 
-Saat agent bekerja pada TTY, satu baris berputar menampilkan peran dan
-aktifitasnya (`⠋ ⚒ build · bekerja`), dan delegasi tampil sebagai
+Saat agent bekerja, bar status bawah menampilkan indikator berputar berisi
+peran dan aktifitasnya (`⠋ ⚒ build · bekerja`), dan delegasi tampil sebagai
 `✦ lead → ⌕ explorer · <objective>`. Satu agent hanya memegang satu tugas:
 delegasi kedua ke agent yang masih sibuk ditolak, jadi tidak ada dua penulis
 pada objective yang sama. Output non-TTY tetap bebas escape sequence.
 
-Output `run_shell` juga mengalir langsung dengan prefiks `│ ` selama command
-berjalan, mirip terminal biasa; hasil tool lengkap tetap dicetak setelahnya.
+Output `run_shell` mengalir ke baris tool yang sedang berjalan (`⚒ run_shell`)
+selama command berjalan; setelah selesai baris itu diganti hasil lengkap
+(exit code, stdout, stderr).
 
 `/attach <file>` menempelkan lampiran untuk instruksi berikutnya; semua jenis
 file diterima, termasuk `mp4`, `pdf`, dan arsip. File teks kecil (≤ 64 KB)

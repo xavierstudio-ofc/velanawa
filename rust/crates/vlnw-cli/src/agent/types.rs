@@ -181,6 +181,8 @@ impl ToolFailureCode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolErrorInfo {
     pub code: ToolFailureCode,
+    /// Kode stabil dari tool (mis. `ERR_PATH_NOT_FOUND`) bila tersedia.
+    pub detail_code: Option<String>,
     pub message: String,
 }
 

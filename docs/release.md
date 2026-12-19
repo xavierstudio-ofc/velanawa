@@ -11,7 +11,7 @@ Dokumen ini merinci cara membuat artifact, memasang, dan menghapus Velanawa.
 | Windows x64 (Node 26.13.1) | diuji: pack, checksum, instalasi bersih, smoke artefak |
 | Linux x64 / macOS arm64    | **belum diuji** — jangan diklaim didukung              |
 
-Artifact adalah **paket npm** (`velanawa-1.6.1.tgz`) berisi launcher
+Artifact adalah **paket npm** (`velanawa-1.7.0.tgz`) berisi launcher
 (`npm/bin/cli.js`), biner Rust untuk tiap platform yang dibundel
 (`npm/bin/<os>-<arch>/`), `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, dan
 `CHANGELOG.md`. Tidak ada JavaScript CLI maupun dependency npm runtime yang
@@ -57,7 +57,7 @@ node scripts/bundle-rust.mjs \
 Output akhir:
 
 ```text
-RELEASE OK: velanawa-1.6.1.tgz · sha256 <64 hex>
+RELEASE OK: velanawa-1.7.0.tgz · sha256 <64 hex>
 ```
 
 ## Menerbitkan ke npm
@@ -102,7 +102,7 @@ npm install -g velanawa
 PowerShell:
 
 ```powershell
-Get-FileHash .\artifacts\velanawa-1.6.1.tgz -Algorithm SHA256
+Get-FileHash .\artifacts\velanawa-1.7.0.tgz -Algorithm SHA256
 ```
 
 POSIX:
@@ -116,14 +116,14 @@ sha256sum -c artifacts/SHA256SUMS.txt
 Dari tarball (offline, tanpa registry):
 
 ```bash
-npm install -g ./artifacts/velanawa-1.6.1.tgz
+npm install -g ./artifacts/velanawa-1.7.0.tgz
 velanawa --version
 ```
 
 Tanpa instalasi global:
 
 ```bash
-npm install ./artifacts/velanawa-1.6.1.tgz
+npm install ./artifacts/velanawa-1.7.0.tgz
 npx velanawa --version
 ```
 
@@ -161,7 +161,7 @@ Data yang tersimpan: `config.json` (tanpa secret), `mcp.json`, `sessions/*.jsonl
 dan log. API key disimpan sebagai referensi `env:NAMA` — nilai secret tetap di
 environment Anda, bukan di folder ini.
 
-## Known issues rilis 1.6.1
+## Known issues rilis 1.7.0
 
 - Diuji lokal hanya Windows x64; biner Linux x64 dibangun oleh CI dan belum
   diverifikasi di mesin Linux sungguhan.
@@ -169,12 +169,13 @@ environment Anda, bukan di folder ini.
 - Belum ada installer native (MSI/PKG/DEB). Update memakai `/update` di sesi
   interaktif, yang menjalankan `npm install -g velanawa@latest`.
 - Tool git tulis (stage/commit/push) belum ada.
-- Verifikasi prompt approval di TTY sungguhan masih perlu dilakukan pemilik.
+- Verifikasi prompt approval dan kolom chat dilakukan lewat ConPTY (Windows);
+  verifikasi di Windows Terminal sungguhan tetap disarankan.
 - `npm run release` menulis `artifacts/`; folder itu tidak masuk sumber.
 
 ## Checklist rilis
 
-- [x] versi dan changelog benar (`1.6.1`, `CHANGELOG.md`);
+- [x] versi dan changelog benar (`1.7.0`, `CHANGELOG.md`);
 - [x] build bersih berhasil;
 - [x] unit/integration test lulus;
 - [x] artifact smoke test lulus (instalasi bersih);

@@ -100,31 +100,31 @@ pub fn build_approval_handler(
                 return false;
             }
 
-            crate::output::error_line(
+            crate::output::line(
                 &theme.bold(&format!("Persetujuan diperlukan: {}", request.tool_name)),
             );
-            crate::output::error_line(&format!(
+            crate::output::line(&format!(
                 "  permission: {}",
                 permission_label(request.permission)
             ));
             if !request.description.trim().is_empty() {
-                crate::output::error_line(&format!(
+                crate::output::line(&format!(
                     "  alasan     : {}",
                     sanitize(&request.description)
                 ));
             }
-            crate::output::error_line(&format!(
+            crate::output::line(&format!(
                 "  detail     : {}",
                 sanitize(&summarize_input(&request.input, 120))
             ));
 
             let deletion = confirm_path(&request);
             if let Some(path) = deletion {
-                crate::output::error_line(&theme.paint(
+                crate::output::line(&theme.paint(
                     Color::Warning,
                     &format!("  Hapus permanen: {}", sanitize(&path)),
                 ));
-                crate::output::error_line(
+                crate::output::line(
                     &theme.dim("  ketik path persis itu untuk melanjutkan, atau Enter untuk batal"),
                 );
 
@@ -135,7 +135,7 @@ pub fn build_approval_handler(
                     == Some(path.as_str());
             }
 
-            crate::output::error_line(
+            crate::output::line(
                 &theme.dim("  ketik  yes/y  untuk setuju · no/n  untuk tolak · cancel untuk batal"),
             );
 
