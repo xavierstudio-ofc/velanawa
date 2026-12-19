@@ -266,11 +266,10 @@ mod tests {
             Path::new(r"C:\Users\x"),
         )
         .unwrap();
-        // Dibandingkan lewat `join` supaya test juga berjalan di host non-Windows;
-        // yang diuji adalah pemilihan APPDATA/LOCALAPPDATA, bukan separator.
-        let home = Path::new(r"C:\Users\x");
-        let roaming = home.join("AppData").join("Roaming").join("Velanawa");
-        let local = home.join("AppData").join("Local").join("Velanawa");
+        // `join` hanya menambahkan satu komponen, jadi hasilnya sama di host
+        // Windows maupun Linux; yang diuji adalah pemilihan APPDATA/LOCALAPPDATA.
+        let roaming = Path::new(r"C:\Users\x\AppData\Roaming").join("Velanawa");
+        let local = Path::new(r"C:\Users\x\AppData\Local").join("Velanawa");
 
         assert_eq!(paths.config_dir, roaming);
         assert_eq!(paths.data_dir, local);
