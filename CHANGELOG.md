@@ -7,6 +7,23 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-19
+
+Perbaikan lintas platform dan rilis ulang agar paket npm membawa biner untuk
+Windows x64 **dan** Linux x64.
+
+### Diperbaiki
+
+- `velanawa new` menolak path absolut gaya Windows (`C:\x`, `\\server\x`)
+  maupun POSIX di semua platform, bukan hanya yang dikenali host.
+- `open_in_vscode` menolak `C:\...` dan `/...` secara konsisten.
+- `run_shell`/tool git di Unix memakai process group sendiri sehingga timeout
+  mematikan seluruh rantai proses (`kill -9 -<pid>`), bukan hanya anak langsung.
+- Pembacaan pipe punya batas tunggu 100 ms setelah proses berhenti, sama dengan
+  `CLOSE_GRACE_MS` di implementasi Node; sebelumnya bisa menggantung bila proses
+  lain masih memegang stdout.
+- Test path Windows tidak lagi bergantung pada host tempat test dijalankan.
+
 ## [1.3.0] — 2026-12-19
 
 Velanawa kini berjalan di atas biner Rust. Paket npm tetap satu baris
