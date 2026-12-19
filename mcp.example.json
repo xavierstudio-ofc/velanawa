@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "servers": [
+    {
+      "id": "filesystem",
+      "name": "Local Filesystem (vendor reference)",
+      "transport": "stdio",
+      "command": "node",
+      "args": ["./vendor/mcp-servers/src/filesystem/dist/index.js", "."],
+      "env": {},
+      "permission": "ask",
+      "enabled": false,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "memory",
+      "name": "Knowledge Graph Memory (vendor reference)",
+      "transport": "stdio",
+      "command": "node",
+      "args": ["./vendor/mcp-servers/src/memory/dist/index.js"],
+      "env": {},
+      "permission": "ask",
+      "enabled": false,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "github",
+      "name": "GitHub MCP (Streamable HTTP)",
+      "transport": "streamable-http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "env:GITHUB_TOKEN"
+      },
+      "permission": "ask",
+      "enabled": false,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "slack",
+      "name": "Slack Enterprise MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-slack"],
+      "env": {
+        "SLACK_BOT_TOKEN": "env:SLACK_BOT_TOKEN",
+        "SLACK_TEAM_ID": "env:SLACK_TEAM_ID"
+      },
+      "permission": "ask",
+      "enabled": false,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "gdrive",
+      "name": "Google Drive MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-gdrive"],
+      "env": {
+        "GOOGLE_CLIENT_ID": "env:GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET": "env:GOOGLE_CLIENT_SECRET",
+        "GOOGLE_REFRESH_TOKEN": "env:GOOGLE_REFRESH_TOKEN"
+      },
+      "permission": "ask",
+      "enabled": false,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "postgres",
+      "name": "PostgreSQL Database MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres"],
+      "env": {
+        "DATABASE_URL": "env:DATABASE_URL"
+      },
+      "permission": "ask",
+      "enabled": false,
+      "timeoutMs": 30000
+    },
+    {
+      "id": "remote-sse",
+      "name": "Remote SSE MCP Example",
+      "transport": "sse",
+      "url": "https://mcp.example.com/sse",
+      "headers": {
+        "X-API-Key": "env:REMOTE_MCP_KEY"
+      },
+      "permission": "ask",
+      "enabled": false,
+      "timeoutMs": 30000
+    }
+  ]
+}

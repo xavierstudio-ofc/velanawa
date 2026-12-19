@@ -17,13 +17,17 @@ pub const MCP_MAX_ENV_ENTRIES: usize = 32;
 pub const MCP_MIN_TIMEOUT_MS: u64 = 1_000;
 pub const MCP_MAX_TIMEOUT_MS: u64 = 600_000;
 
-const SERVER_FIELDS: [&str; 9] = [
+const SERVER_FIELDS: [&str; 13] = [
     "id",
     "name",
     "transport",
     "command",
     "args",
     "env",
+    "url",
+    "headers",
+    "allowInsecureHttp",
+    "allowPrivateNetwork",
     "permission",
     "enabled",
     "timeoutMs",
@@ -104,10 +108,12 @@ pub fn parse_server(input: &Value) -> Result<McpServerConfig, McpError> {
 
     let transport = match text_field(object, "transport").as_deref() {
         Some("stdio") => McpTransport::Stdio,
+        Some("sse") => McpTransport::Sse,
+        Some("streamable-http") | Some("http") => McpTransport::StreamableHttp,
         Some(other) => {
             return Err(invalid(format!(
-            "Konfigurasi server MCP tidak valid: transport: transport \"{other}\" tidak didukung"
-        )))
+                "Konfigurasi server MCP tidak valid: transport: transport \"{other}\" tidak didukung (gunakan stdio, sse, atau streamable-http)"
+            )))
         }
         None => {
             return Err(invalid(
@@ -117,15 +123,76 @@ pub fn parse_server(input: &Value) -> Result<McpServerConfig, McpError> {
     };
 
     let command = text_field(object, "command").unwrap_or_default();
-    if command.trim().is_empty() || command.chars().count() > 1_024 {
-        return Err(invalid(
-            "Konfigurasi server MCP tidak valid: command: command tidak boleh kosong",
-        ));
+    if transport == McpTransport::Stdio {
+        if command.trim().is_empty() || command.chars().count() > 1_024 {
+            return Err(invalid(
+                "Konfigurasi server MCP tidak valid: command: command wajib diisi untuk transport stdio",
+            ));
+        }
+        if has_control(&command) {
+            return Err(invalid(
+                "Konfigurasi server MCP tidak valid: command: command mengandung karakter kontrol",
+            ));
+        }
     }
-    if has_control(&command) {
-        return Err(invalid(
-            "Konfigurasi server MCP tidak valid: command: command mengandung karakter kontrol",
-        ));
+
+    let url = text_field(object, "url").filter(|value| !value.trim().is_empty());
+    let allow_insecure_http = object
+        .get("allowInsecureHttp")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let allow_private_network = object
+        .get("allowPrivateNetwork")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    if transport != McpTransport::Stdio {
+        let Some(ref raw_url) = url else {
+            return Err(invalid(
+                "Konfigurasi server MCP tidak valid: url: url wajib diisi untuk transport sse/streamable-http",
+            ));
+        };
+        crate::provider::url_policy::validate_base_url(
+            raw_url,
+            crate::provider::url_policy::UrlPolicyOptions {
+                allow_insecure_http,
+                allow_private_network,
+            },
+        )
+        .map_err(|error| {
+            invalid(format!(
+                "Konfigurasi server MCP tidak valid: url: {}",
+                error.message
+            ))
+        })?;
+    }
+
+    let mut headers = std::collections::BTreeMap::new();
+    if let Some(raw) = object.get("headers") {
+        let Some(map) = raw.as_object() else {
+            return Err(invalid(
+                "Konfigurasi server MCP tidak valid: headers: harus objek",
+            ));
+        };
+        if map.len() > MCP_MAX_ENV_ENTRIES {
+            return Err(invalid(format!(
+                "Konfigurasi server MCP tidak valid: headers: melebihi {MCP_MAX_ENV_ENTRIES} entri"
+            )));
+        }
+        for (key, value) in map {
+            let Some(text) = value.as_str() else {
+                return Err(invalid(format!(
+                    "Konfigurasi server MCP tidak valid: headers.{key}: nilai harus string"
+                )));
+            };
+            let reference = text.strip_prefix("env:").unwrap_or("");
+            if !valid_env_name(reference) {
+                return Err(invalid(format!(
+                    "Konfigurasi server MCP tidak valid: headers.{key}: nilai header wajib referensi env:NAMA_VARIABEL (secret plaintext ditolak)"
+                )));
+            }
+            headers.insert(key.clone(), text.to_string());
+        }
     }
 
     let mut args = Vec::new();
@@ -242,6 +309,10 @@ pub fn parse_server(input: &Value) -> Result<McpServerConfig, McpError> {
         command,
         args,
         env,
+        url,
+        headers,
+        allow_insecure_http,
+        allow_private_network,
         permission,
         enabled,
         timeout_ms,

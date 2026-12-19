@@ -7,6 +7,18 @@ artifacts/
 .env.*
 !.env.example
 
+# Konfigurasi & database lokal
+config.toml
+*.db
+*.db-wal
+*.db-shm
+mcp.json
+
+# WhatsApp Baileys sidecar state & deps
+bridges/whatsapp/node_modules/
+bridges/whatsapp/auth_info/
+bridges/whatsapp/*.log
+
 # Berkas OS / editor
 .DS_Store
 Thumbs.db
@@ -16,5 +28,8 @@ Thumbs.db
 
 # Rust
 rust/target/
+
+# Checkout pihak ketiga (repo sendiri, tidak ikut dikomit)
+vendor/
 # Biner hasil bundling (dibuat oleh `npm run bundle` saat rilis)
 npm/bin/*/

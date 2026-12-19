@@ -2386,6 +2386,35 @@ fn run_instruction(state: &mut Session, line: &str) {
                 &format!("Session tidak tersimpan: {}", sanitize(&error.message)),
             ));
         }
+
+        // Auto-save metadata turn ke database SQLite persisten (best-effort).
+        let runtime = crate::env_config::RuntimeConfig::load(&state.workspace, &state.paths.config_dir)
+            .unwrap_or_default();
+        if let Ok(db) = crate::db::HistoryDb::open(
+            runtime.db_path(&state.paths.data_dir),
+            runtime.database.wal_mode,
+        ) {
+            let meta = session.meta();
+            let _ = db.ensure_session(&session.id, "", &meta.workspace, &meta.provider, &meta.model);
+            let _ = db.update_session_meta(
+                &session.id,
+                None,
+                Some(&meta.provider),
+                Some(&meta.model),
+                meta.summary.as_deref(),
+            );
+            let _ = db.append_message(&session.id, "user", &instruction, 0, 0);
+            if let Some(crate::agent::session::SessionEvent::AssistantText { text, .. }) =
+                session.events().iter().rev().find(|ev| {
+                    matches!(ev, crate::agent::session::SessionEvent::AssistantText { .. })
+                })
+            {
+                let (in_tok, out_tok) = usage
+                    .map(|u| (u.input_tokens.unwrap_or(0), u.output_tokens.unwrap_or(0)))
+                    .unwrap_or((0, 0));
+                let _ = db.append_message(&session.id, "assistant", text, in_tok, out_tok);
+            }
+        }
     }
 
     state.active = Some(active);

@@ -9,3 +9,9 @@ node_modules/
 # Rust & launcher npm (format sendiri)
 rust/
 npm/bin
+
+# Checkout pihak ketiga
+vendor/
+
+# Sidecar messaging punya gaya sendiri
+bridges/

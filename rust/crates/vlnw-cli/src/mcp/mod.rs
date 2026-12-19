@@ -1,14 +1,15 @@
 // © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
 
-//! MCP (Model Context Protocol) transport stdio, protokol `2025-06-18`.
+//! Universal MCP (Model Context Protocol) client (`2025-06-18`).
 //!
-//! Paritas dengan `src/mcp/*`. Yang didukung: stdio, `initialize`,
-//! `tools/list` (pagination), `tools/call`. Yang tidak diklaim: HTTP,
-//! resources/prompts/sampling, OAuth, notifikasi dinamis.
+//! Mendukung transport: `stdio`, `sse` (legacy HTTP+SSE), dan `streamable-http`.
+//! Dilengkapi health-check, timeout aman, auto-reconnect, dan risk guard.
 
 pub mod client;
+pub mod http_client;
 pub mod manager;
 pub mod protocol;
+pub mod risk;
 pub mod schema;
 pub mod store;
 pub mod tools;
@@ -40,18 +41,33 @@ impl McpPermission {
     }
 }
 
-/// Hanya stdio yang didukung; transport lain ditolak saat validasi.
+/// Transport MCP universal yang didukung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
 pub enum McpTransport {
     #[default]
+    #[serde(rename = "stdio")]
     Stdio,
+    #[serde(rename = "sse")]
+    Sse,
+    #[serde(rename = "streamable-http")]
+    StreamableHttp,
 }
 
 impl McpTransport {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stdio => "stdio",
+            Self::Sse => "sse",
+            Self::StreamableHttp => "streamable-http",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "stdio" => Some(Self::Stdio),
+            "sse" => Some(Self::Sse),
+            "streamable-http" | "http" => Some(Self::StreamableHttp),
+            _ => None,
         }
     }
 }
@@ -62,12 +78,24 @@ pub struct McpServerConfig {
     pub id: String,
     pub name: String,
     pub transport: McpTransport,
+    /// Wajib untuk `stdio`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub command: String,
     #[serde(default)]
     pub args: Vec<String>,
     /// Nilai wajib referensi `env:NAMA`; secret plaintext ditolak saat validasi.
     #[serde(default)]
     pub env: std::collections::BTreeMap<String, String>,
+    /// Wajib untuk `sse` dan `streamable-http`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Header HTTP; nilai wajib referensi `env:NAMA`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub headers: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub allow_insecure_http: bool,
+    #[serde(default)]
+    pub allow_private_network: bool,
     #[serde(default)]
     pub permission: McpPermission,
     /// Default `false`: server baru tidak pernah dihubungkan diam-diam.

@@ -14,6 +14,7 @@ pub mod effort;
 pub mod loop_;
 pub mod policy;
 pub mod retry;
+pub mod router;
 pub mod schema;
 pub mod session;
 pub mod tool_call;

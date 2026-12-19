@@ -1,0 +1,38 @@
+# Velanawa Non-Secret Configuration (copy to <configDir>/config.toml or ./config.toml)
+# Never put API keys, tokens, or passwords here — use .env instead.
+
+[agent]
+max_iterations = 8
+max_tool_calls_per_turn = 16
+turn_timeout_ms = 120000
+tool_timeout_ms = 30000
+tool_output_bytes = 32768
+max_context_snippet_chars = 6000
+max_summary_chars = 2000
+strict_scope = true
+
+[database]
+# Optional override; defaults to <dataDir>/velanawa.db
+# path = ""
+wal_mode = true
+auto_migrate_jsonl = true
+
+[mcp]
+default_timeout_ms = 30000
+health_check_interval_secs = 60
+max_reconnect_attempts = 3
+reconnect_base_delay_ms = 500
+require_approval_for_risky = true
+
+[ui]
+syntax_highlighting = true
+streaming = true
+show_mcp_status = true
+show_router_state = true
+
+[bridge]
+ipc_host = "127.0.0.1"
+ipc_port = 19731
+chunk_telegram = 4096
+chunk_discord = 2000
+chunk_whatsapp = 4000

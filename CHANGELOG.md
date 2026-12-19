@@ -7,6 +7,32 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-19
+
+### Ditambahkan
+
+- **`velanawa run "<task>"`** — eksekusi non-interaktif lewat Deterministic State
+  Router (`agent::router`): `plan → validate → execute_tool → verify → respond`,
+  dengan batas iterasi (`--max-iterations`) dan `--allow-shell` eksplisit.
+- **`velanawa history list|open|resume|search|delete|clear`** — riwayat chat
+  persisten di SQLite (`<dataDir>/velanawa.db`) dengan WAL + FTS5, plus migrasi
+  idempoten dari `sessions/*.jsonl` lama.
+- **`velanawa bridge telegram|discord|whatsapp start|stop|status`** — adapter
+  messaging terisolasi dengan whitelist user, chunking per platform, dan IPC
+  loopback untuk sidecar WhatsApp.
+- **MCP transport `sse` dan `streamable-http`** di samping `stdio`, dengan
+  health check dan reconnect. `mcp::risk` menandai aksi destruktif dan selalu
+  meminta approval.
+- **Syntax highlight** di kolom chat (`ui::highlight`) dan Output Guard
+  (status compiler/test, redaksi secret).
+- `ARCHITECTURE.md`, `.env.example`, `config.toml.example`, `mcp.example.json`,
+  dan `bridges/` sebagai contoh konfigurasi.
+
+### Catatan
+
+- `vendor/mcp-servers/` adalah checkout pihak ketiga (modelcontextprotocol/servers)
+  dan tidak dikomit; ambil sendiri bila memakai contoh `mcp.example.json`.
+
 ## [1.8.0] — 2026-12-19
 
 ### Diubah

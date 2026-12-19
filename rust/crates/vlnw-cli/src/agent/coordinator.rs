@@ -63,6 +63,10 @@ impl ToolCoordinator {
         self
     }
 
+    pub fn registry_ref(&self) -> &ToolRegistry {
+        &self.tools
+    }
+
     /// Eksekusi satu tool call; kegagalan apa pun menjadi [`ToolResult`] `ok: false`.
     pub async fn execute(
         &self,

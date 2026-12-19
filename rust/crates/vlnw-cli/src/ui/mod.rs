@@ -10,6 +10,7 @@ pub mod activity;
 pub mod approval;
 pub mod attachment;
 pub mod chat;
+pub mod highlight;
 pub mod input;
 pub mod screen;
 pub mod sidebar;

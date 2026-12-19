@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use crate::agent::tools::ToolRegistry;
 use crate::mcp::client::McpStdioClient;
-use crate::mcp::tools::{register_mcp_tools, RegisteredMcpTool};
+use crate::mcp::http_client::McpHttpClient;
+use crate::mcp::tools::{register_mcp_tools, McpTransportClient, RegisteredMcpTool};
 use crate::mcp::{
     McpDiscoveredTool, McpError, McpPermission, McpRejectedTool, McpServerConfig, McpServerInfo,
     McpToolDiscovery, McpTransport,
@@ -52,18 +53,45 @@ pub struct McpConnectionSummary {
     pub rejected_tools: Vec<McpRejectedTool>,
 }
 
-/// Deskripsi sumber/transport yang aman ditampilkan (tanpa nilai env).
+/// Deskripsi sumber/transport yang aman ditampilkan (tanpa nilai env/header).
 pub fn describe_mcp_source(server: &McpServerConfig) -> String {
-    let mut parts = vec![server.command.clone()];
-    parts.extend(server.args.iter().cloned());
-    truncate(&sanitize(&parts.join(" ")), 240)
+    match server.transport {
+        McpTransport::Stdio => {
+            let mut parts = vec![server.command.clone()];
+            parts.extend(server.args.iter().cloned());
+            truncate(&sanitize(&parts.join(" ")), 240)
+        }
+        McpTransport::Sse | McpTransport::StreamableHttp => {
+            let url = server.url.as_deref().unwrap_or("-");
+            truncate(&sanitize(url), 240)
+        }
+    }
 }
 
 struct ConnectionEntry {
     server: McpServerConfig,
-    client: Arc<McpStdioClient>,
+    client: Arc<McpTransportClient>,
     summary: McpConnectionSummary,
     tool_names: Vec<String>,
+}
+
+/// Membuat transport client yang sesuai (`stdio`, `sse`, atau `streamable-http`).
+pub fn build_transport_client(
+    server: &McpServerConfig,
+    workspace: &std::path::Path,
+    env: &HashMap<String, String>,
+) -> Result<McpTransportClient, McpError> {
+    match server.transport {
+        McpTransport::Stdio => Ok(McpTransportClient::Stdio(McpStdioClient::new(
+            server.clone(),
+            workspace.to_path_buf(),
+            env.clone(),
+        ))),
+        McpTransport::Sse | McpTransport::StreamableHttp => {
+            let http = McpHttpClient::new(server.clone(), env.clone())?;
+            Ok(McpTransportClient::Http(http))
+        }
+    }
 }
 
 /// Mengelola koneksi server MCP untuk satu sesi.
@@ -152,11 +180,21 @@ impl McpManager {
             return None;
         }
 
-        let client = Arc::new(McpStdioClient::new(
-            server.clone(),
-            self.workspace.clone(),
-            self.env.clone(),
-        ));
+        let client = match build_transport_client(server, &self.workspace, &self.env) {
+            Ok(client) => Arc::new(client),
+            Err(error) => {
+                on_notice(McpNotice {
+                    level: NoticeLevel::Warning,
+                    message: format!(
+                        "Server MCP \"{}\" gagal diinisialisasi: {}: {}",
+                        sanitize(&server.id),
+                        error.code,
+                        sanitize(&error.message)
+                    ),
+                });
+                return None;
+            }
+        };
 
         let outcome = self
             .connect_with_client(registry, server, Arc::clone(&client))
@@ -265,7 +303,7 @@ impl McpManager {
         &mut self,
         registry: &mut ToolRegistry,
         server: &McpServerConfig,
-        client: Arc<McpStdioClient>,
+        client: Arc<McpTransportClient>,
     ) -> Result<
         (
             crate::mcp::McpInitializeResult,
@@ -279,6 +317,49 @@ impl McpManager {
         let registration =
             register_mcp_tools(registry, server, Arc::clone(&client), &discovery.tools);
         Ok((init, discovery, registration))
+    }
+
+    /// Health-check semua server aktif; server yang terputus dicoba reconnect otomatis.
+    pub async fn health_check_and_reconnect(
+        &mut self,
+        registry: &mut ToolRegistry,
+        max_attempts: u32,
+        base_delay_ms: u64,
+        on_notice: &mut dyn FnMut(McpNotice),
+    ) -> Vec<(String, bool)> {
+        let mut results = Vec::new();
+        let mut dropped = Vec::new();
+
+        for entry in &self.entries {
+            match entry.client.ping().await {
+                Ok(()) => results.push((entry.server.id.clone(), true)),
+                Err(_) => dropped.push(entry.server.clone()),
+            }
+        }
+
+        for server in dropped {
+            // Cabut koneksi lama dan tool-nya dulu.
+            if let Some(pos) = self.entries.iter().position(|e| e.server.id == server.id) {
+                let old = self.entries.remove(pos);
+                for name in &old.tool_names {
+                    registry.unregister(name);
+                }
+                let _ = old.client.disconnect().await;
+            }
+
+            let mut reconnected = false;
+            for attempt in 1..=max_attempts.max(1) {
+                let wait = base_delay_ms.saturating_mul(1u64 << (attempt - 1).min(5));
+                tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                if self.connect_server(registry, &server, on_notice).await.is_some() {
+                    reconnected = true;
+                    break;
+                }
+            }
+            results.push((server.id.clone(), reconnected));
+        }
+
+        results
     }
 
     /// Memutus semua koneksi dan mencabut tool MCP dari registry.
@@ -309,6 +390,10 @@ mod tests {
             command: "node".into(),
             args: vec!["server.js".into()],
             env: Default::default(),
+            url: None,
+            headers: Default::default(),
+            allow_insecure_http: false,
+            allow_private_network: false,
             permission,
             enabled,
             timeout_ms: 30_000,

@@ -11,13 +11,12 @@ use std::path::Path;
 use serde_json::json;
 
 use crate::errors::VelanawaError;
-use crate::mcp::client::McpStdioClient;
-use crate::mcp::manager::describe_mcp_source;
+use crate::mcp::manager::{build_transport_client, describe_mcp_source};
 use crate::mcp::protocol::mcp_tool_name;
 use crate::mcp::schema::parse_server;
 use crate::mcp::store::McpConfigStore;
 use crate::mcp::{
-    McpConfig, McpInitializeResult, McpPermission, McpServerConfig, McpToolDiscovery,
+    McpConfig, McpInitializeResult, McpPermission, McpServerConfig, McpToolDiscovery, McpTransport,
     MCP_CONFIG_SCHEMA_VERSION, MCP_PROTOCOL_VERSION,
 };
 use crate::output;
@@ -105,7 +104,7 @@ async fn probe_server(
     server: &McpServerConfig,
     env: HashMap<String, String>,
 ) -> Result<Probe, VelanawaError> {
-    let client = McpStdioClient::new(server.clone(), cwd, env);
+    let client = build_transport_client(server, cwd, &env).map_err(|error| error.into_velanawa())?;
     let started = std::time::Instant::now();
 
     let result = async {
@@ -125,19 +124,24 @@ async fn probe_server(
     })
 }
 
-/// Opsi `mcp add` (sama nama dengan flag Node).
+/// Opsi `mcp add` (mendukung stdio, sse, dan streamable-http).
 #[derive(Debug, Default)]
 pub struct AddOptions {
-    pub command: String,
+    pub transport: Option<String>,
+    pub command: Option<String>,
+    pub url: Option<String>,
     pub args: Vec<String>,
     pub env: Vec<String>,
+    pub headers: Vec<String>,
+    pub allow_insecure_http: bool,
+    pub allow_private_network: bool,
     pub name: Option<String>,
     pub permission: Option<String>,
     pub timeout: Option<String>,
     pub enable: bool,
 }
 
-/// `velanawa mcp add <id> --command <cmd>`: mendaftarkan server (default belum aktif).
+/// `velanawa mcp add <id> [--transport stdio|sse|streamable-http] ...`
 pub async fn run_add(
     theme: &Theme,
     config_dir: &Path,
@@ -157,16 +161,54 @@ pub async fn run_add(
         env.insert(key, value);
     }
 
+    let mut headers: std::collections::BTreeMap<String, String> = Default::default();
+    for pair in &options.headers {
+        let (key, value) = parse_env_pair(pair)?;
+        headers.insert(key, value);
+    }
+
+    let transport_str = options
+        .transport
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| {
+            if options.url.is_some() && options.command.is_none() {
+                "streamable-http".to_string()
+            } else {
+                "stdio".to_string()
+            }
+        });
+    let transport = McpTransport::parse(&transport_str).ok_or_else(|| {
+        VelanawaError::new(
+            "ERR_MCP_TRANSPORT_INVALID",
+            format!("Transport tidak didukung: {transport_str} (gunakan stdio, sse, atau streamable-http)"),
+        )
+    })?;
+
     let mut raw = serde_json::Map::new();
     raw.insert("id".into(), json!(id));
     raw.insert(
         "name".into(),
         json!(options.name.clone().unwrap_or_else(|| id.to_string())),
     );
-    raw.insert("transport".into(), json!("stdio"));
-    raw.insert("command".into(), json!(options.command));
+    raw.insert("transport".into(), json!(transport.as_str()));
+    if let Some(cmd) = &options.command {
+        raw.insert("command".into(), json!(cmd));
+    }
     raw.insert("args".into(), json!(options.args));
     raw.insert("env".into(), json!(env));
+    if let Some(url) = &options.url {
+        raw.insert("url".into(), json!(url));
+    }
+    if !headers.is_empty() {
+        raw.insert("headers".into(), json!(headers));
+    }
+    if options.allow_insecure_http {
+        raw.insert("allowInsecureHttp".into(), json!(true));
+    }
+    if options.allow_private_network {
+        raw.insert("allowPrivateNetwork".into(), json!(true));
+    }
     raw.insert(
         "permission".into(),
         json!(options.permission.clone().unwrap_or_else(|| "ask".into())),
@@ -286,7 +328,7 @@ pub fn run_list(theme: &Theme, config_dir: &Path, json_output: bool) -> Result<i
 
     output::line(&theme.bold("Server MCP"));
     output::line(&theme.dim(&format!(
-        "file: {} · protokol: {MCP_PROTOCOL_VERSION} · transport didukung: stdio",
+        "file: {} · protokol: {MCP_PROTOCOL_VERSION} · transport: stdio, sse, streamable-http",
         sanitize(&config_store.file_path.to_string_lossy())
     )));
     output::line("");
@@ -652,4 +694,97 @@ pub async fn run_test(
         &theme.dim("Koneksi uji ditutup kembali; tidak ada server yang terhubung diam-diam."),
     );
     Ok(0)
+}
+
+/// `velanawa mcp sync`: health-check dan auto-discovery tool untuk semua server aktif.
+pub async fn run_sync(
+    theme: &Theme,
+    config_dir: &Path,
+    cwd: &Path,
+    env: HashMap<String, String>,
+    json_output: bool,
+) -> Result<i32, VelanawaError> {
+    let config_store = store(config_dir);
+    let config = config_store
+        .load()
+        .map_err(|error| VelanawaError::new(error.code, error.message))?;
+
+    let active: Vec<&McpServerConfig> = config
+        .servers
+        .iter()
+        .filter(|srv| srv.enabled && srv.permission == McpPermission::Ask)
+        .collect();
+
+    if active.is_empty() {
+        if json_output {
+            output::json(&json!({ "synced": [], "okCount": 0, "failCount": 0 }));
+        } else {
+            output::line(&theme.dim(
+                "Tidak ada server MCP aktif (enabled + permission ask) untuk disinkronkan.",
+            ));
+        }
+        return Ok(0);
+    }
+
+    let mut results = Vec::new();
+    let mut ok_count = 0usize;
+    let mut fail_count = 0usize;
+
+    for server in active {
+        match probe_server(cwd, server, env.clone()).await {
+            Ok(probe) => {
+                ok_count += 1;
+                results.push(json!({
+                    "id": server.id,
+                    "transport": server.transport.as_str(),
+                    "ok": true,
+                    "protocolVersion": probe.init.protocol_version,
+                    "toolCount": probe.discovery.tools.len(),
+                    "durationMs": probe.duration_ms,
+                }));
+                if !json_output {
+                    output::line(&format!(
+                        "  {} {} ({}) · {} tool · {} ms",
+                        theme.paint(crate::theme::Color::Success, "OK  "),
+                        sanitize(&server.id),
+                        server.transport.as_str(),
+                        probe.discovery.tools.len(),
+                        probe.duration_ms
+                    ));
+                }
+            }
+            Err(error) => {
+                fail_count += 1;
+                results.push(json!({
+                    "id": server.id,
+                    "transport": server.transport.as_str(),
+                    "ok": false,
+                    "error": error.message,
+                }));
+                if !json_output {
+                    output::line(&format!(
+                        "  {} {} ({}) · {}",
+                        theme.paint(crate::theme::Color::Error, "FAIL"),
+                        sanitize(&server.id),
+                        server.transport.as_str(),
+                        sanitize(&error.message)
+                    ));
+                }
+            }
+        }
+    }
+
+    if json_output {
+        output::json(&json!({
+            "synced": results,
+            "okCount": ok_count,
+            "failCount": fail_count,
+        }));
+    } else {
+        output::line("");
+        output::line(&format!(
+            "Sinkronisasi selesai: {ok_count} sehat, {fail_count} gagal."
+        ));
+    }
+    Ok(i32::from(fail_count > 0))
 }

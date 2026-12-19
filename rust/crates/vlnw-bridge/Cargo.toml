@@ -1,0 +1,22 @@
+# © 2026 Velanawa · Dibuat oleh Xavier · MIT License · VLNW-XVR-20261214
+
+[package]
+name = "vlnw-bridge"
+description = "Isolated Telegram (teloxide) and Discord (serenity) bridge adapters for Velanawa"
+version = "1.9.0"
+edition = "2021"
+license = "MIT"
+authors = ["Xavier"]
+
+[features]
+default = []
+telegram = ["dep:teloxide"]
+discord = ["dep:serenity"]
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+dotenvy = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+teloxide = { version = "0.17", default-features = false, features = ["macros", "rustls"], optional = true }
+serenity = { version = "0.12", default-features = false, features = ["client", "gateway", "model", "rustls_backend"], optional = true }

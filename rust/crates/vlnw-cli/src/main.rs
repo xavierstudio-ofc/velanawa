@@ -6,10 +6,14 @@
 #[allow(dead_code)]
 mod agent;
 mod banner;
+mod bridge;
 mod commands;
 mod config;
 mod config_store;
+mod db;
+mod env_config;
 mod errors;
+mod history_cli;
 mod identity;
 mod interactive;
 mod mcp;
@@ -19,6 +23,7 @@ mod output;
 mod paths;
 mod provider;
 mod provider_cli;
+mod run_cli;
 mod session_cli;
 mod skill_cli;
 mod skills;
@@ -71,6 +76,40 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Command {
+    /// Sesi interaktif responsif (streaming, highlight kode, indikator tool/MCP).
+    Chat,
+    /// Eksekusi non-interaktif/automation menggunakan Deterministic State Router.
+    Run {
+        /// Tugas coding atau pekerjaan yang harus dijalankan.
+        #[arg(value_name = "TASK")]
+        task: String,
+        /// Pilih model `<provider>/<model>`.
+        #[arg(long, value_name = "SELECTOR")]
+        model: Option<String>,
+        /// ID sesi SQLite untuk melanjutkan konteks.
+        #[arg(long, value_name = "ID")]
+        session: Option<String>,
+        /// Batas maksimum iterasi state router.
+        #[arg(long = "max-iterations", value_name = "N")]
+        max_iterations: Option<u32>,
+        /// Izinkan eksekusi shell pada mode non-interaktif.
+        #[arg(long = "allow-shell")]
+        allow_shell: bool,
+    },
+    /// Manajemen riwayat chat persisten berbasis SQLite.
+    History {
+        #[command(subcommand)]
+        command: HistoryCommand,
+    },
+    /// Kontrol adapter messaging terisolasi (telegram, discord, whatsapp).
+    Bridge {
+        /// Platform messaging: telegram, discord, atau whatsapp.
+        #[arg(value_name = "PLATFORM")]
+        platform: String,
+        /// Aksi kontrol: start, stop, atau status.
+        #[arg(value_name = "ACTION")]
+        action: String,
+    },
     /// Project baru wajib folder.
     New {
         #[arg(value_name = "FOLDER")]
@@ -126,17 +165,71 @@ enum SkillCommand {
 }
 
 #[derive(Subcommand, Debug)]
+enum HistoryCommand {
+    /// Daftar sesi riwayat chat dari SQLite.
+    List {
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+    },
+    /// Buka dan tampilkan isi lengkap satu sesi.
+    Open {
+        #[arg(value_name = "ID")]
+        id: String,
+    },
+    /// Lanjutkan sesi lama secara interaktif.
+    Resume {
+        #[arg(value_name = "ID")]
+        id: String,
+    },
+    /// Cari kata kunci di judul maupun isi percakapan.
+    Search {
+        #[arg(value_name = "QUERY")]
+        query: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Hapus satu atau beberapa sesi sekaligus.
+    Delete {
+        #[arg(value_name = "ID", required = true)]
+        ids: Vec<String>,
+        /// Lewati konfirmasi interaktif.
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
+    /// Bersihkan seluruh riwayat chat SQLite.
+    Clear {
+        /// Lewati konfirmasi interaktif.
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum McpCommand {
-    /// Tambahkan server MCP (default belum aktif).
+    /// Tambahkan server MCP (stdio, sse, atau streamable-http).
     Add {
         #[arg(value_name = "ID")]
         id: String,
+        /// Transport MCP: stdio, sse, atau streamable-http.
+        #[arg(long, value_name = "TRANSPORT")]
+        transport: Option<String>,
+        /// Perintah executable untuk transport stdio.
         #[arg(long, value_name = "CMD")]
-        command: String,
+        command: Option<String>,
+        /// URL endpoint untuk transport sse atau streamable-http.
+        #[arg(long, value_name = "URL")]
+        url: Option<String>,
         #[arg(long = "arg", value_name = "ARG")]
         arg: Vec<String>,
         #[arg(long = "env", value_name = "NAME=env:VAR")]
         env: Vec<String>,
+        /// Header HTTP untuk sse/streamable-http (format Nama=env:VAR).
+        #[arg(long = "header", value_name = "NAME=env:VAR")]
+        header: Vec<String>,
+        #[arg(long = "allow-insecure-http")]
+        allow_insecure_http: bool,
+        #[arg(long = "allow-private-network")]
+        allow_private_network: bool,
         #[arg(long, value_name = "NAME")]
         name: Option<String>,
         #[arg(long, value_name = "PERMISSION")]
@@ -158,6 +251,8 @@ enum McpCommand {
         #[arg(value_name = "ID")]
         id: String,
     },
+    /// Health-check & auto-discovery tool untuk semua server MCP aktif.
+    Sync,
     /// Hapus konfigurasi server.
     Remove {
         #[arg(value_name = "ID")]
@@ -317,7 +412,87 @@ fn main() -> ExitCode {
         None => commands::current_dir(),
     };
 
+    // Muat secret dari `.env` tanpa menimpa env yang sudah diset OS.
+    env_config::load_dotenv(&cwd, &app_paths.config_dir);
+
     let code = match cli.command {
+        Some(Command::Chat) => {
+            if cli.json {
+                output::error_line("--json hanya berlaku untuk perintah non-interaktif.");
+                return exit(2);
+            }
+            interactive::run(
+                &theme,
+                &app_paths,
+                cwd.clone(),
+                cli.resume.as_deref(),
+                &cli.skill,
+                false,
+            )
+        }
+        Some(Command::Run {
+            task,
+            model,
+            session,
+            max_iterations,
+            allow_shell,
+        }) => run(async {
+            run_cli::run_task(
+                &theme,
+                &app_paths,
+                &cwd,
+                run_cli::RunOptions {
+                    task,
+                    model_selector: model,
+                    session_id: session,
+                    max_iterations,
+                    allow_shell,
+                    json_output: cli.json,
+                },
+            )
+            .await
+        }),
+        Some(Command::History { command }) => match command {
+            HistoryCommand::List { limit } => {
+                history_cli::run_list(&theme, &app_paths, &cwd, limit, cli.json)
+            }
+            HistoryCommand::Open { id } => {
+                history_cli::run_open(&theme, &app_paths, &cwd, &id, cli.json)
+            }
+            HistoryCommand::Resume { id } => {
+                history_cli::run_resume(&theme, &app_paths, &cwd, &id, &cli.skill)
+            }
+            HistoryCommand::Search { query, limit } => {
+                history_cli::run_search(&theme, &app_paths, &cwd, &query, limit, cli.json)
+            }
+            HistoryCommand::Delete { ids, yes } => {
+                history_cli::run_delete(&theme, &app_paths, &cwd, &ids, yes, cli.json)
+            }
+            HistoryCommand::Clear { yes } => {
+                history_cli::run_clear(&theme, &app_paths, &cwd, yes, cli.json)
+            }
+        },
+        Some(Command::Bridge { platform, action }) => {
+            let Some(plat) = bridge::BridgePlatform::parse(&platform) else {
+                output::error_line(&format!(
+                    "Error: platform bridge tidak dikenal \"{platform}\" (gunakan telegram, discord, atau whatsapp)."
+                ));
+                return exit(2);
+            };
+            match action.trim().to_ascii_lowercase().as_str() {
+                "start" => run(async {
+                    Ok(bridge::run_start(&theme, &app_paths, &cwd, plat, cli.json).await)
+                }),
+                "stop" => bridge::run_stop(&theme, &app_paths, plat, cli.json),
+                "status" => bridge::run_status(&theme, &app_paths, plat, cli.json),
+                other => {
+                    output::error_line(&format!(
+                        "Error: aksi bridge tidak dikenal \"{other}\" (gunakan start, stop, atau status)."
+                    ));
+                    2
+                }
+            }
+        }
         Some(Command::About) => commands::about(&theme, &app_paths, &cwd, cli.json, columns),
         Some(Command::Config) => commands::config(&theme, &app_paths, cli.json),
         Some(Command::Doctor) => commands::doctor(&theme, &app_paths, &cwd, cli.json, columns),
@@ -332,9 +507,14 @@ fn main() -> ExitCode {
             match command {
                 McpCommand::Add {
                     id,
+                    transport,
                     command,
+                    url,
                     arg,
                     env: env_flags,
+                    header,
+                    allow_insecure_http,
+                    allow_private_network,
                     name,
                     permission,
                     timeout,
@@ -345,9 +525,14 @@ fn main() -> ExitCode {
                         &app_paths.config_dir,
                         &id,
                         mcp_cli::AddOptions {
+                            transport,
                             command,
+                            url,
                             args: arg,
                             env: env_flags,
+                            headers: header,
+                            allow_insecure_http,
+                            allow_private_network,
                             name,
                             permission,
                             timeout,
@@ -364,6 +549,9 @@ fn main() -> ExitCode {
                 }
                 McpCommand::Test { id } => {
                     mcp_cli::run_test(&theme, &app_paths.config_dir, &cwd, &id, env, cli.json).await
+                }
+                McpCommand::Sync => {
+                    mcp_cli::run_sync(&theme, &app_paths.config_dir, &cwd, env, cli.json).await
                 }
                 McpCommand::Remove { id } => {
                     mcp_cli::run_remove(&theme, &app_paths.config_dir, &id, cli.json)

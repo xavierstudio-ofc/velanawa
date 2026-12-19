@@ -13,10 +13,69 @@ use serde_json::Value;
 use crate::agent::tools::{ToolContext, ToolDefinition, ToolFuture, ToolRegistry};
 use crate::agent::types::ToolPermission;
 use crate::mcp::client::McpStdioClient;
+use crate::mcp::http_client::McpHttpClient;
 use crate::mcp::protocol::mcp_tool_name;
-use crate::mcp::{McpDiscoveredTool, McpError, McpServerConfig};
+use crate::mcp::risk::assess_mcp_risk;
+use crate::mcp::{
+    McpDiscoveredTool, McpError, McpInitializeResult, McpServerConfig, McpToolCallOutcome,
+    McpToolDiscovery,
+};
 use crate::provider::redact::{redact, truncate};
 use crate::terminal::sanitize;
+
+/// Client transport terpadu agar manager dan registry tidak terikat ke satu protokol.
+pub enum McpTransportClient {
+    Stdio(McpStdioClient),
+    Http(McpHttpClient),
+}
+
+impl McpTransportClient {
+    pub async fn connect(&self) -> Result<McpInitializeResult, McpError> {
+        match self {
+            Self::Stdio(client) => client.connect().await,
+            Self::Http(client) => client.connect().await,
+        }
+    }
+
+    pub async fn list_tools(&self) -> Result<McpToolDiscovery, McpError> {
+        match self {
+            Self::Stdio(client) => client.list_tools().await,
+            Self::Http(client) => client.list_tools().await,
+        }
+    }
+
+    pub async fn ping(&self) -> Result<(), McpError> {
+        match self {
+            Self::Stdio(client) => {
+                if client.server_info().is_some() {
+                    Ok(())
+                } else {
+                    Err(McpError::new("ERR_MCP_DISCONNECTED", "Server stdio terputus."))
+                }
+            }
+            Self::Http(client) => client.ping().await,
+        }
+    }
+
+    pub async fn call_tool(
+        &self,
+        name: &str,
+        args: &serde_json::Map<String, Value>,
+        timeout_ms: Option<u64>,
+    ) -> Result<McpToolCallOutcome, McpError> {
+        match self {
+            Self::Stdio(client) => client.call_tool(name, args, timeout_ms).await,
+            Self::Http(client) => client.call_tool(name, args, timeout_ms).await,
+        }
+    }
+
+    pub async fn disconnect(&self) -> Result<(), McpError> {
+        match self {
+            Self::Stdio(client) => client.disconnect().await,
+            Self::Http(client) => client.disconnect().await,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegisteredMcpTool {
@@ -98,11 +157,13 @@ fn describe_mcp_tool(server: &McpServerConfig, tool: &McpDiscoveredTool) -> Stri
 /// Membuat definisi tool MCP; input sudah divalidasi coordinator sebelum execute.
 pub fn create_mcp_tool_definition(
     server: &McpServerConfig,
-    client: Arc<McpStdioClient>,
+    client: Arc<McpTransportClient>,
     tool: &McpDiscoveredTool,
     tool_name: &str,
 ) -> ToolDefinition {
-    let description = describe_mcp_tool(server, tool);
+    let risk = assess_mcp_risk(&tool.name, &serde_json::json!({}));
+    let risk_tag = if risk.high_risk { " · RISIKO TINGGI" } else { "" };
+    let description = format!("{}{risk_tag}", describe_mcp_tool(server, tool));
     let remote_name = tool.name.clone();
     let server_id = server.id.clone();
     let permission = server.permission;
@@ -164,7 +225,7 @@ pub fn create_mcp_tool_definition(
 pub fn register_mcp_tools(
     registry: &mut ToolRegistry,
     server: &McpServerConfig,
-    client: Arc<McpStdioClient>,
+    client: Arc<McpTransportClient>,
     tools: &[McpDiscoveredTool],
 ) -> McpToolRegistration {
     let mut registration = McpToolRegistration::default();
@@ -232,6 +293,10 @@ mod tests {
             command: "node".into(),
             args: vec![],
             env: Default::default(),
+            url: None,
+            headers: Default::default(),
+            allow_insecure_http: false,
+            allow_private_network: false,
             permission,
             enabled: true,
             timeout_ms: 30_000,
@@ -264,11 +329,11 @@ mod tests {
     #[test]
     fn permission_deny_tidak_mendaftarkan_tool() {
         let mut registry = ToolRegistry::new();
-        let client = Arc::new(McpStdioClient::new(
+        let client = Arc::new(McpTransportClient::Stdio(McpStdioClient::new(
             server("srv", McpPermission::Deny),
             ".",
             Default::default(),
-        ));
+        )));
         let registration = register_mcp_tools(
             &mut registry,
             &server("srv", McpPermission::Deny),
@@ -284,7 +349,11 @@ mod tests {
     fn tool_ask_terdaftar_sebagai_external() {
         let mut registry = ToolRegistry::new();
         let server = server("srv", McpPermission::Ask);
-        let client = Arc::new(McpStdioClient::new(server.clone(), ".", Default::default()));
+        let client = Arc::new(McpTransportClient::Stdio(McpStdioClient::new(
+            server.clone(),
+            ".",
+            Default::default(),
+        )));
         let registration = register_mcp_tools(&mut registry, &server, client, &[tool("cari")]);
         assert_eq!(
             registration.registered,
