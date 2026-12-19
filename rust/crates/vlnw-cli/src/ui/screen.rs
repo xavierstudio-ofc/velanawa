@@ -7,6 +7,10 @@
 //! menerima escape sequence. Cleanup idempoten lewat `Drop`.
 
 const ENTER: &str = "\u{1b}[?1049h";
+// Setelah masuk alternate screen, paksa kursor ke kiri-atas supaya banner
+// selalu tercetak dari baris pertama (perilaku 1049 tidak seragam di semua
+// terminal Windows).
+const HOME: &str = "\u{1b}[2J\u{1b}[H";
 const LEAVE: &str = "\u{1b}[?1049l";
 const SHOW: &str = "\u{1b}[?25h";
 
@@ -19,7 +23,7 @@ pub struct Screen {
 impl Screen {
     pub fn open(interactive: bool) -> Self {
         if interactive {
-            print!("{ENTER}");
+            print!("{ENTER}{HOME}");
             flush();
         }
 

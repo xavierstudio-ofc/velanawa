@@ -7,6 +7,21 @@ Semantic Versioning.
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-12-19
+
+### Diperbaiki
+
+- Startup TUI tidak lagi kosong: alternate screen dibuka **sebelum** banner,
+  info provider, notice update, dan petunjuk dicetak; sebelumnya semuanya
+  dicetak lebih dulu lalu terhapus saat masuk alternate screen.
+- Header status kini tampil sejak prompt pertama memakai model default dari
+  konfigurasi (sebelumnya kosong sampai instruksi pertama dikirim).
+- Ketikan ganda di Windows (`hhaaS`) diperbaiki: event `KeyEventKind::Release`
+  diabaikan sehingga satu tombol tidak diproses dua kali dan Enter tidak
+  me-submit dua kali.
+- `Screen::open` mengirim clear + home eksplisit setelah masuk alternate
+  screen agar banner selalu mulai dari kiri-atas.
+
 ## [1.6.0] — 2026-12-19
 
 ### Ditambahkan

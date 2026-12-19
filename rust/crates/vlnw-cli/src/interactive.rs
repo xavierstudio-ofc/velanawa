@@ -180,6 +180,11 @@ pub fn run(
     let columns = crate::commands::columns();
     let summary = ProviderSummary::load(&paths.config_dir);
 
+    // Alternate screen dibuka SEBELUM banner: kalau dibuka sesudahnya, seluruh
+    // output startup (banner, provider, notice update) ikut terhapus dan layar
+    // tampak kosong. Drop Screen mengembalikan layar pada semua jalur keluar.
+    let mut screen = Screen::open(interactive);
+
     print_startup(theme, &workspace, &summary, interactive, columns);
 
     if let Some(notice) = update_notice(theme, &paths.data_dir, interactive) {
@@ -327,7 +332,6 @@ pub fn run(
     }
     crate::output::line(&theme.dim("/help untuk perintah lokal · /exit untuk keluar"));
 
-    let mut screen = Screen::open(interactive);
     let exit_code = loop_input(&mut state, &mut screen);
     screen.close();
 
@@ -385,19 +389,21 @@ enum Outcome {
 
 impl Session {
     fn header(&self) -> String {
-        let status = self
-            .active
-            .as_ref()
-            .map(|active| {
-                status_line(
-                    self.mode.as_str(),
-                    self.effort.as_str(),
-                    Some(&format!("{}/{}", active.provider_id, active.model_id)),
-                    &self.workspace.to_string_lossy(),
-                )
-            })
-            .map(|line| self.theme.dim(&fit_line(&line, self.columns)))
-            .unwrap_or_default();
+        // Sebelum instruksi pertama `active` masih kosong; pakai model default
+        // dari config supaya header sudah lengkap sejak prompt pertama.
+        let model = header_model_label(
+            self.active
+                .as_ref()
+                .map(|active| (active.provider_id.as_str(), active.model_id.as_str())),
+            &self.summary,
+        );
+        let status = status_line(
+            self.mode.as_str(),
+            self.effort.as_str(),
+            model.as_deref(),
+            &self.workspace.to_string_lossy(),
+        );
+        let status = self.theme.dim(&fit_line(&status, self.columns));
 
         if status.is_empty() {
             String::new()
@@ -417,6 +423,15 @@ impl Session {
             InputEvent::Line(line) => Some(line),
             _ => None,
         }
+    }
+}
+
+/// Label model untuk header: model aktif, atau default config bila belum ada
+/// instruksi yang dijalankan pada sesi ini.
+fn header_model_label(active: Option<(&str, &str)>, summary: &ProviderSummary) -> Option<String> {
+    match active {
+        Some((provider_id, model_id)) => Some(format!("{provider_id}/{model_id}")),
+        None => summary.default_label.clone(),
     }
 }
 
@@ -2281,6 +2296,23 @@ mod tests {
         ] {
             assert!(names.contains(&expected), "{expected} hilang");
         }
+    }
+
+    #[test]
+    fn header_pakai_default_saat_belum_ada_instruksi() {
+        let summary = ProviderSummary {
+            count: 1,
+            default_label: Some("lokal/m1".into()),
+            error: None,
+        };
+        assert_eq!(
+            header_model_label(None, &summary).as_deref(),
+            Some("lokal/m1")
+        );
+        assert_eq!(
+            header_model_label(Some(("p", "m")), &summary).as_deref(),
+            Some("p/m")
+        );
     }
 
     #[test]

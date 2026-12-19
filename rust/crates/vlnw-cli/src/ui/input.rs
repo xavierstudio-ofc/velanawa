@@ -7,7 +7,7 @@
 //! Satu pembaca dipakai bersama prompt utama dan approval sehingga baris
 //! jawaban approval tidak pernah diproses ulang sebagai perintah.
 
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 
 use crate::ui::slash_menu::{filter_commands, render_menu};
@@ -83,6 +83,13 @@ impl Input {
     }
 
     fn handle_key(&mut self, key: KeyEvent) -> Option<InputEvent> {
+        // Windows mengirim event Release untuk setiap tombol; tanpa filter ini
+        // satu ketikan diproses dua kali ("exxiitt") dan Enter me-submit dua
+        // kali. Repeat (tahan tombol) tetap dihitung sebagai Press.
+        if key.kind == KeyEventKind::Release {
+            return None;
+        }
+
         let control = key.modifiers.contains(KeyModifiers::CONTROL);
         match key.code {
             KeyCode::Char('c') if control => {
@@ -175,4 +182,45 @@ fn print(text: &str) {
     let mut lock = stdout.lock();
     let _ = write!(lock, "{text}");
     let _ = lock.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(code: KeyCode, kind: KeyEventKind) -> KeyEvent {
+        KeyEvent::new_with_kind(code, KeyModifiers::NONE, kind)
+    }
+
+    #[test]
+    fn event_release_diabaikan() {
+        let mut input = Input::new(false, 80, false, Vec::new());
+        assert!(input
+            .handle_key(key(KeyCode::Char('h'), KeyEventKind::Press))
+            .is_none());
+        assert!(input
+            .handle_key(key(KeyCode::Char('h'), KeyEventKind::Release))
+            .is_none());
+        assert!(input
+            .handle_key(key(KeyCode::Char('a'), KeyEventKind::Press))
+            .is_none());
+        assert!(input
+            .handle_key(key(KeyCode::Char('a'), KeyEventKind::Release))
+            .is_none());
+        assert_eq!(input.buffer, "ha");
+    }
+
+    #[test]
+    fn release_enter_tidak_submit_dua_kali() {
+        let mut input = Input::new(false, 80, false, Vec::new());
+        input.buffer = "x".to_string();
+        assert!(input
+            .handle_key(key(KeyCode::Enter, KeyEventKind::Release))
+            .is_none());
+        assert_eq!(input.buffer, "x");
+        assert_eq!(
+            input.handle_key(key(KeyCode::Enter, KeyEventKind::Press)),
+            Some(InputEvent::Line("x".to_string()))
+        );
+    }
 }
