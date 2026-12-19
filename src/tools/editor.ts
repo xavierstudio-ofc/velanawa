@@ -79,7 +79,10 @@ export function registerEditorTools(registry: ToolRegistry, options: EditorToolO
       }
 
       const relative = path.posix.normalize(rawPath.replace(/\\/g, '/')).replace(/^\.\//, '');
-      if (relative.startsWith('../') || path.posix.isAbsolute(relative)) {
+      // `path.posix.isAbsolute` tidak mengenali `C:/x`; bentuk drive ikut ditolak
+      // supaya aturannya sama di Windows maupun Linux.
+      const driveAbsolute = path.win32.isAbsolute(relative);
+      if (relative.startsWith('../') || path.posix.isAbsolute(relative) || driveAbsolute) {
         return { output: 'Path harus berada di dalam workspace.', isError: true };
       }
 

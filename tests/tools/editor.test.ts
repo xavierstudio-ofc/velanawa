@@ -52,8 +52,11 @@ describe('open_in_vscode', () => {
     expect(outside?.isError).toBe(true);
     expect(outside?.output).toContain('harus berada di dalam workspace');
 
-    const absolute = await tool?.execute({ path: 'C:\\Windows\\win.ini' }, context);
+    const absolute = await tool?.execute({ path: '/etc/passwd' }, context);
     expect(absolute?.isError).toBe(true);
+
+    const drive = await tool?.execute({ path: 'C:\\Windows\\win.ini' }, context);
+    expect(drive?.isError).toBe(true);
   });
 
   it('menolak path kosong', async () => {

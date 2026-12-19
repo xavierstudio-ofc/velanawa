@@ -391,7 +391,16 @@ pub fn new_project(
     }
 
     let candidate = Path::new(name);
+    // `Path::is_absolute` bergantung host (`/x` tidak absolut di Windows dan
+    // `C:\x` tidak absolut di Linux), jadi kedua bentuk ditolak secara eksplisit.
+    let windows_absolute = {
+        let bytes = name.as_bytes();
+        name.starts_with("\\\\")
+            || (bytes.len() > 1 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic())
+    };
     let escapes = candidate.is_absolute()
+        || candidate.has_root()
+        || windows_absolute
         || name
             .split(['\\', '/'])
             .any(|segment| segment == "..");
@@ -472,5 +481,16 @@ mod tests {
     fn check_directory_melaporkan_ok_bila_bisa_ditulis() {
         let check = check_directory("X", &env::temp_dir());
         assert_eq!(check.status, Status::Ok);
+    }
+
+    #[test]
+    fn new_menolak_folder_absolut_lintas_platform() {
+        let paths = crate::paths::resolve(crate::paths::Platform::current()).unwrap();
+        let cwd = env::temp_dir();
+        let theme = crate::theme::Theme::new(false);
+        for folder in ["/luar", "C:\\luar", "\\\\server\\share", "../luar", "a/../../b"] {
+            let code = new_project(&theme, &paths, &cwd, folder, &[]);
+            assert_eq!(code, 1, "folder {folder} seharusnya ditolak");
+        }
     }
 }

@@ -133,6 +133,13 @@ pub async fn run_process(request: ProcessRequest) -> std::io::Result<ProcessResu
         command.as_std_mut().creation_flags(0x0800_0000);
     }
 
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Group sendiri supaya kill_tree bisa mematikan cucu proses sekaligus.
+        command.as_std_mut().process_group(0);
+    }
+
     let mut child = command.spawn()?;
     let pid = child.id();
 
@@ -156,8 +163,18 @@ pub async fn run_process(request: ProcessRequest) -> std::io::Result<ProcessResu
         kill_tree(&mut child, pid).await;
     }
 
-    let (stdout, stdout_truncated) = read_stdout.await.unwrap_or_default();
-    let (stderr, stderr_truncated) = read_stderr.await.unwrap_or_default();
+    // Paritas Node (CLOSE_GRACE_MS): proses bisa sudah berhenti sementara pipe
+    // masih dipegang proses lain; jangan menunggu EOF selamanya.
+    let (stdout, stdout_truncated) = tokio::time::timeout(CLOSE_GRACE, read_stdout)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
+    let (stderr, stderr_truncated) = tokio::time::timeout(CLOSE_GRACE, read_stderr)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
 
     let code = if timed_out {
         None
@@ -178,6 +195,9 @@ pub async fn run_process(request: ProcessRequest) -> std::io::Result<ProcessResu
         duration_ms: started.elapsed().as_millis(),
     })
 }
+
+/// Jeda setelah proses berhenti bila pipe belum EOF (paritas CLOSE_GRACE_MS).
+const CLOSE_GRACE: Duration = Duration::from_millis(100);
 
 /// Membaca pipe sampai EOF, menyimpan paling banyak sisa budget.
 async fn read_capped<R>(
@@ -246,6 +266,17 @@ async fn kill_tree(child: &mut tokio::process::Child, pid: Option<u32>) {
         let mut killer = std::process::Command::new("taskkill");
         killer.args(["/pid", &pid.to_string(), "/T", "/F"]);
         let _ = killer
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+
+    #[cfg(unix)]
+    if let Some(pid) = pid {
+        // Paras `kill` negatif mematikan satu process group (lihat process_group(0)).
+        let _ = std::process::Command::new("kill")
+            .args(["-9", &format!("-{pid}")])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

@@ -266,10 +266,16 @@ mod tests {
             Path::new(r"C:\Users\x"),
         )
         .unwrap();
-        assert_eq!(paths.config_dir, Path::new(r"C:\Users\x\AppData\Roaming\Velanawa"));
-        assert_eq!(paths.data_dir, Path::new(r"C:\Users\x\AppData\Local\Velanawa"));
-        assert_eq!(paths.cache_dir, Path::new(r"C:\Users\x\AppData\Local\Velanawa\Cache"));
-        assert_eq!(paths.log_dir, Path::new(r"C:\Users\x\AppData\Local\Velanawa\Logs"));
+        // Dibandingkan lewat `join` supaya test juga berjalan di host non-Windows;
+        // yang diuji adalah pemilihan APPDATA/LOCALAPPDATA, bukan separator.
+        let home = Path::new(r"C:\Users\x");
+        let roaming = home.join("AppData").join("Roaming").join("Velanawa");
+        let local = home.join("AppData").join("Local").join("Velanawa");
+
+        assert_eq!(paths.config_dir, roaming);
+        assert_eq!(paths.data_dir, local);
+        assert_eq!(paths.cache_dir, local.join("Cache"));
+        assert_eq!(paths.log_dir, local.join("Logs"));
     }
 
     #[test]

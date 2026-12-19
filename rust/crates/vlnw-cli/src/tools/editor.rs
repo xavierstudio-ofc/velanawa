@@ -41,6 +41,15 @@ fn failure(message: impl Into<String>) -> ToolOutcome {
 /// Normalisasi path gaya POSIX tanpa membiarkan `..` keluar workspace.
 fn normalize_input(raw: &str) -> Option<String> {
     let unified = raw.replace('\\', "/");
+
+    // Paritas `path.posix.isAbsolute`: `/x` dan `C:/x` bukan path relatif.
+    let bytes = unified.as_bytes();
+    if unified.starts_with('/')
+        || (bytes.len() > 1 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic())
+    {
+        return None;
+    }
+
     let mut segments: Vec<&str> = Vec::new();
 
     for segment in unified.split('/') {
@@ -199,5 +208,12 @@ mod tests {
         assert_eq!(normalize_input("../luar.txt"), None);
         assert_eq!(normalize_input("a/../../b"), None);
         assert_eq!(normalize_input("./"), None);
+    }
+
+    #[test]
+    fn path_absolut_gaya_windows_ditolak_di_semua_host() {
+        assert_eq!(normalize_input("C:\\Windows\\win.ini"), None);
+        assert_eq!(normalize_input("c:/Windows/win.ini"), None);
+        assert_eq!(normalize_input("/etc/passwd"), None);
     }
 }

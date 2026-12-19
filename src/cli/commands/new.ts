@@ -30,7 +30,11 @@ export async function runNewProject(
     return 1;
   }
 
-  if (path.isAbsolute(name) || name.split(/[\\/]/).includes('..')) {
+  // `path.isAbsolute` bergantung host: `C:\x` tidak absolut di Linux dan
+  // `/x` tidak absolut di Windows. Kedua bentuk ditolak agar aturannya sama.
+  const absolute = path.win32.isAbsolute(name) || path.posix.isAbsolute(name);
+
+  if (absolute || name.split(/[\\/]/).includes('..')) {
     writeErrorLine(
       context,
       `${context.theme.paint('error', 'Folder harus relatif di dalam direktori kerja')}: ${sanitizeTerminal(name)}`,
